@@ -37,7 +37,7 @@ export function ReviewPage() {
         activityRecords={MOCK_ACTIVITY_REFERRALS}
         activityPromoters={MOCK_ACTIVITY_PROMOTERS}
         activitySummary={MOCK_ACTIVITY_SUMMARY}
-        directoryRows={MOCK_DIRECTORY_REFERRERS}
+        // directoryRows={MOCK_DIRECTORY_REFERRERS}
         directoryHistory={MOCK_REFERRER_HISTORY}
         directorySummary={MOCK_REFERRERS_SUMMARY}
         rewardsSnapshot={MOCK_REWARDS_SNAPSHOT}

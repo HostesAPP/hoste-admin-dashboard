@@ -1,7 +1,6 @@
 "use client";
 import { ReferralDateFilters } from "./referral.date.filters";
 
-
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bell, Download, Search } from "lucide-react";
@@ -46,7 +45,6 @@ import {
 } from "./ReferralOverviewPanels";
 import { ReferralPerformanceChart } from "./ReferralPerformanceChart";
 import { RecentReferralsTable, ReferrersTable } from "./ReferralOverviewTables";
-
 
 interface ReferralsOverviewProps {
   summary: ReferralOverviewSummary;
@@ -187,7 +185,6 @@ export function ReferralsOverview({
   if (tab === "Referrers") {
     return (
       <ReferrersDirectory
-        rows={directoryRows}
         history={directoryHistory}
         summary={directorySummary}
         onTabChange={setTab}
@@ -282,7 +279,13 @@ export function ReferralsOverview({
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <ReferralDateFilters label="Referral date range" {...dates} onChange={(name, value) => setDates((previous) => ({ ...previous, [name]: value }))} />
+            <ReferralDateFilters
+              label="Referral date range"
+              {...dates}
+              onChange={(name, value) =>
+                setDates((previous) => ({ ...previous, [name]: value }))
+              }
+            />
             <Button
               variant="outline"
               className="bg-card text-xs"

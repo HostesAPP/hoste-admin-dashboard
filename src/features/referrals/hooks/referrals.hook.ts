@@ -1,9 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { ReferralsApi } from "../referrals.api";
 import type { ReferralParams } from "../types/referrals.types";
-import type { ReferrersParams } from "../types/referrers.types";
+// import type { ReferrersParams } from "../types/referrers.types";
 import type { PayoutParams } from "../types/payouts.types";
 import type { EarningsParams } from "../types/earnings.types";
+import { ReferrersFilters } from "../schemas/referrers.filter.schema";
+
+type ReferrersParams = ReferrersFilters & {
+  page: number;
+  pageSize: number;
+};
 
 export function useReferrals(params: ReferralParams) {
   return useQuery({
@@ -26,7 +32,15 @@ export function useTopReferrers(page: number, limit: number) {
   });
 }
 
-export function useReferrers(params: ReferrersParams) {
+export function useReferrers(filters: ReferrersParams) {
+  const params = {
+    search: filters.search.trim() || undefined,
+    status: filters.status === "ALL" ? undefined : filters.status,
+    qualification:
+      filters.qualification === "ALL" ? undefined : filters.qualification,
+    dateFrom: filters.dateFrom || undefined,
+    dateTo: filters.dateTo || undefined,
+  };
   return useQuery({
     queryKey: ["referrals", "referrers", params],
     queryFn: () => ReferralsApi.getReferrers(params),

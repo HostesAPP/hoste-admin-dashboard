@@ -1,3 +1,5 @@
+import { number } from "zod";
+
 // Display models for the supplied Referrers design, separate from API contracts.
 export interface DirectoryReferrer {
   id: string;
@@ -21,6 +23,34 @@ export interface DirectoryReferrer {
   };
 }
 
+export interface ReferrersDetails {
+  profileId: string;
+  displayName: string;
+  email: string;
+  profileType: string;
+  profileStatus: string;
+  totalReferred: string;
+  qualified: string;
+  earnings: string;
+  paid: string;
+  lastActivityAt: string;
+  currency: string;
+}
+
+export interface ReferrerDirectory {
+  summary: {
+    totalReferrers: number;
+    activeReferrers: number;
+    successfulReferrals: number;
+    totalRewardsEarned: number;
+    currency: "NGN";
+  };
+  details: ReferrersDetails[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
 export interface ReferrerHistoryRecord {
   id: string;
   referrerId: string;

@@ -2,7 +2,6 @@
 import { ReferralDateFilters } from "./referral.date.filters";
 import { referralInDateRange } from "../referrals.date.utils";
 
-
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -44,6 +43,7 @@ import {
   ReferrersPagination,
   ReferrersSelect,
 } from "./ReferrersControls";
+import { useReferrers } from "../hooks/referrals.hook";
 
 const FILTERS = [
   {
@@ -68,12 +68,10 @@ const FILTERS = [
 ];
 
 export function ReferrersDirectory({
-  rows,
   history,
   summary,
   onTabChange,
 }: {
-  rows: DirectoryReferrer[];
   history: ReferrerHistoryRecord[];
   summary: ReferrersSummary;
   onTabChange: (tab: ReferralTab) => void;
@@ -83,28 +81,31 @@ export function ReferrersDirectory({
     defaultValues: REFERRERS_FILTER_DEFAULTS,
   });
   const filters = useWatch({ control }) as ReferrersFilters;
+  const [page, setPage] = useState(1);
+  const { data, isPending, isError } = useReferrers({
+    ...filters,
+    page,
+    pageSize: 20,
+  });
+  console.log(data);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [pagination, setPagination] = useState({ page: 1, key: "" });
   const key = JSON.stringify(filters);
   const end = new Date(`${summary.periodEnd}T00:00:00Z`);
   const yesterday = new Date(end);
   yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const rows = data?.details ?? [];
   const filtered = rows.filter((row) => {
     return (
-      `${row.name} ${row.email} ${row.code}`
+      `${row.displayName} ${row.email} ${row.profileType}`
         .toLowerCase()
         .includes(filters.search.trim().toLowerCase()) &&
-      (filters.status === "ALL" || row.status === filters.status) &&
+      (filters.status === "ALL" || row.profileStatus === filters.status) &&
       (filters.qualification === "ALL" ||
         row.threshold.reached === (filters.qualification === "QUALIFIED")) &&
-      referralInDateRange(row.lastActivity, filters.dateFrom, filters.dateTo)
+      referralInDateRange(row.lastActivityAt, filters.dateFrom, filters.dateTo)
     );
   });
-  const page =
-    pagination.key === key
-      ? Math.min(pagination.page, Math.max(1, Math.ceil(filtered.length / 10)))
-      : 1;
-  const selected = rows.find((row) => row.id === selectedId);
+  const selected = rows.find((row) => row.profileId === selectedId);
   const filterControls = () =>
     FILTERS.map((filter) => (
       <Controller
@@ -116,7 +117,10 @@ export function ReferrersDirectory({
             label={filter.label}
             value={field.value}
             options={filter.options}
-            onChange={field.onChange}
+            onChange={(value) => {
+              field.onChange(value);
+              setPage(1);
+            }}
           />
         )}
       />
@@ -139,46 +143,53 @@ export function ReferrersDirectory({
           "Last Activity",
         ],
         ...filtered.map((row) => [
-          row.name,
+          row.displayName,
           row.email,
-          row.code,
-          row.peopleReferred,
+          row.profileType,
+          row.totalReferred,
           row.qualified,
           row.earnings,
-          row.status,
-          row.lastActivity,
+          row.profileStatus,
+          row.lastActivityAt,
         ]),
       ],
       "hoste-referrers.csv",
     );
     toast.success("Referrers exported.");
   };
-  const metrics = [
-    {
-      label: "TOTAL REFERRERS",
-      value: summary.total.toLocaleString(),
-      detail: summary.breakdown,
-      tone: "text-foreground",
-    },
-    {
-      label: "ACTIVE REFERRERS",
-      value: String(summary.active),
-      detail: `${summary.activeRate} of total active promoters`,
-      tone: "text-foreground",
-    },
-    {
-      label: "SUCCESSFUL REFERRALS",
-      value: String(summary.successful),
-      detail: `₦${summary.successfulEarnings.toLocaleString()} earned (₦1,000 / referral)`,
-      tone: "text-foreground",
-    },
-    {
-      label: "TOTAL REWARDS EARNED",
-      value: `₦${summary.totalRewards.toLocaleString()}`,
-      detail: `${summary.rewardReferrals.toLocaleString()} successful referrals total`,
-      tone: "text-foreground",
-    },
-  ];
+  const metrics = Object.entries(data?.summary ?? {})
+    .filter(([key]) => key !== "currency")
+    .map(([key, value]) => ({
+      key,
+      value,
+      label: key.replace(/([A-Z])/g, " $1").trim(),
+    }));
+  // const metrics = [
+  //   {
+  //     label: "TOTAL REFERRERS",
+  //     value: summary.total.toLocaleString(),
+  //     detail: summary.breakdown,
+  //     tone: "text-foreground",
+  //   },
+  //   {
+  //     label: "ACTIVE REFERRERS",
+  //     value: String(summary.active),
+  //     detail: `${summary.activeRate} of total active promoters`,
+  //     tone: "text-foreground",
+  //   },
+  //   {
+  //     label: "SUCCESSFUL REFERRALS",
+  //     value: String(summary.successful),
+  //     detail: `₦${summary.successfulEarnings.toLocaleString()} earned (₦1,000 / referral)`,
+  //     tone: "text-foreground",
+  //   },
+  //   {
+  //     label: "TOTAL REWARDS EARNED",
+  //     value: `₦${summary.totalRewards.toLocaleString()}`,
+  //     detail: `${summary.rewardReferrals.toLocaleString()} successful referrals total`,
+  //     tone: "text-foreground",
+  //   },
+  // ];
   return (
     <div className="mx-auto min-w-[1024px] max-w-[1600px] space-y-5 px-6 py-6 tracking-normal">
       {selected ? (
@@ -206,11 +217,12 @@ export function ReferrersDirectory({
                 <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={filters.search}
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setValue("search", event.target.value, {
                       shouldDirty: true,
-                    })
-                  }
+                    });
+                    setPage(1);
+                  }}
                   aria-label="Search referrers"
                   placeholder="Search referrer..."
                   className="h-9 bg-card pl-9 text-xs"
@@ -225,12 +237,25 @@ export function ReferrersDirectory({
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-auto space-y-3">
                   <PopoverTitle>Filter Referrers</PopoverTitle>
-                  {filterControls()}<ReferralDateFilters label="Referrer date range" dateFrom={filters.dateFrom} dateTo={filters.dateTo} onChange={(name, value) => setValue(name, value)} />
+                  {filterControls()}
+                  <ReferralDateFilters
+                    label="Referrer date range"
+                    dateFrom={filters.dateFrom}
+                    dateTo={filters.dateTo}
+                    onChange={(name, value) => {
+                      setValue(name, value);
+                      setPage(1);
+                    }}
+                  />
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() =>
-                      reset({ ...REFERRERS_FILTER_DEFAULTS, dateFrom: "", dateTo: "" })
+                      reset({
+                        ...REFERRERS_FILTER_DEFAULTS,
+                        dateFrom: "",
+                        dateTo: "",
+                      })
                     }
                   >
                     Clear Filters
@@ -251,17 +276,17 @@ export function ReferrersDirectory({
           <div className="grid grid-cols-4 gap-4">
             {metrics.map((metric, index) => (
               <article
-                key={metric.label}
+                key={metric.key.toLocaleLowerCase()}
                 className="rounded-lg border border-border bg-card p-4"
               >
-                <h2 className="text-[10px] font-semibold text-muted-foreground">
+                <h2 className="text-[10px] font-semibold text-muted-foreground uppercase">
                   {metric.label}
                 </h2>
                 <p className="mt-1 text-2xl font-bold">{metric.value}</p>
                 <p
                   className={`mt-2 text-[10px] ${index === 1 || index === 2 ? "font-semibold text-success" : "text-muted-foreground"}`}
                 >
-                  {metric.detail}
+                  {metric.label}
                 </p>
               </article>
             ))}
@@ -276,17 +301,27 @@ export function ReferrersDirectory({
                 <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={filters.search}
-                  onChange={(event) =>
+                  onChange={(event) => {
                     setValue("search", event.target.value, {
                       shouldDirty: true,
-                    })
-                  }
+                    });
+                    setPage(1);
+                  }}
                   aria-label="Search all referrers"
                   placeholder="Search by name, email or referral code"
                   className="h-9 bg-muted/20 pl-9 text-[11px]"
                 />
               </div>
-              {filterControls()}<ReferralDateFilters label="Referrer date range" dateFrom={filters.dateFrom} dateTo={filters.dateTo} onChange={(name, value) => setValue(name, value)} />
+              {filterControls()}
+              <ReferralDateFilters
+                label="Referrer date range"
+                dateFrom={filters.dateFrom}
+                dateTo={filters.dateTo}
+                onChange={(name, value) => {
+                  setValue(name, value);
+                  setPage(1);
+                }}
+              />
             </div>
             <Table className="text-xs">
               <TableHeader className="bg-muted/30">
@@ -312,14 +347,14 @@ export function ReferrersDirectory({
               </TableHeader>
               <TableBody>
                 {filtered.slice((page - 1) * 10, page * 10).map((row) => (
-                  <TableRow key={row.id} className="h-[60px]">
+                  <TableRow key={row.profileId} className="h-[60px]">
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <Avatar className="size-8">
                           <AvatarFallback
-                            className={`text-[10px] font-semibold ${row.id === "promoter-chiamaka" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}
+                            className={`text-[10px] font-semibold ${row.profileId === "promoter-chiamaka" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}
                           >
-                            {row.name
+                            {row.displayName
                               .split(" ")
                               .slice(0, 2)
                               .map((part) => part[0])
@@ -327,7 +362,7 @@ export function ReferrersDirectory({
                           </AvatarFallback>
                         </Avatar>
                         <div>
-                          <p className="font-semibold">{row.name}</p>
+                          <p className="font-semibold">{row.displayName}</p>
                           <p className="mt-0.5 text-[10px] text-muted-foreground">
                             {row.email}
                           </p>
@@ -336,11 +371,11 @@ export function ReferrersDirectory({
                     </TableCell>
                     <TableCell>
                       <span className="rounded bg-muted/60 px-2 py-1 text-[10px] font-semibold">
-                        {row.code}
+                        {row.profileType}
                       </span>
                     </TableCell>
                     <TableCell className="font-semibold">
-                      {row.peopleReferred}
+                      {row.totalReferred}
                     </TableCell>
                     <TableCell className="font-semibold text-success">
                       {row.qualified}
@@ -349,16 +384,16 @@ export function ReferrersDirectory({
                       ₦{row.earnings.toLocaleString()}
                     </TableCell>
                     <TableCell>
-                      <ReferrerStatusBadge status={row.status} />
+                      <ReferrerStatusBadge status={row.profileStatus} />
                     </TableCell>
                     <TableCell className="text-[11px] text-muted-foreground">
-                      {row.lastActivity === summary.periodEnd
+                      {row.lastActivityAt === summary.periodEnd
                         ? "Today"
-                        : row.lastActivity ===
+                        : row.lastActivityAt ===
                             yesterday.toISOString().slice(0, 10)
                           ? "Yesterday"
                           : new Date(
-                              `${row.lastActivity}T00:00:00Z`,
+                              `${row.lastActivityAt}T00:00:00Z`,
                             ).toLocaleDateString("en-US", {
                               month: "short",
                               day: "numeric",
@@ -371,8 +406,8 @@ export function ReferrersDirectory({
                         size="xs"
                         variant="ghost"
                         className="bg-primary/5 text-primary hover:bg-primary/10"
-                        onClick={() => setSelectedId(row.id)}
-                        aria-label={`View ${row.name}`}
+                        onClick={() => setSelectedId(row.profileId)}
+                        aria-label={`View ${row.displayName}`}
                       >
                         View
                       </Button>
