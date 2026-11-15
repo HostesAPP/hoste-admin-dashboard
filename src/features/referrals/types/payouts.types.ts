@@ -1,19 +1,25 @@
 // View models for the supplied referral payout design, not API contracts.
+import { PayoutsFilters } from "../schemas/payouts.filter.schema";
 export type ReferralPayoutStatus = "Paid" | "Pending" | "Processing" | "Failed";
-export type PayoutStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
-export type Sort = "Newest" | "Oldest";
+export type PayoutStatus =
+  | "ALL"
+  | "PENDING"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "FAILED";
+export type Sort = "newest" | "oldest";
 
-export interface ReferralPayout {
-  id: string;
-  referrerId: string;
-  rewardsIncluded: number;
-  amount: number;
-  currency: string;
-  status: ReferralPayoutStatus;
-  createdAt: string;
-  paidAt: string | null;
-  reference: string | null;
-}
+// export interface ReferralPayout {
+//   id: string;
+//   referrerId: string;
+//   rewardsIncluded: number;
+//   amount: number;
+//   currency: string;
+//   status: ReferralPayoutStatus;
+//   createdAt: string;
+//   paidAt: string | null;
+//   reference: string | null;
+// }
 
 export interface PayoutRewardRecord {
   id: string;
@@ -57,12 +63,58 @@ export interface PayoutsData {
   audit: PayoutEvent[];
 }
 
-export interface PayoutParams {
-  period: number;
-  referrerProfileId?: string;
-  referredProfileId?: string;
-  payoutStatus?: PayoutStatus;
-  sort?: Sort;
-  page?: number;
-  pageSize?: number;
+// export interface PayoutParams {
+//   referrerProfileId?: string;
+//   payoutStatus?: PayoutStatus;
+//   search?: string;
+//   sort?: Sort;
+//   dateFrom?: string;
+//   dateTo?: string;
+// }
+
+export type PayoutParams = PayoutsFilters & {
+  page: number;
+  pageSize: number;
+};
+
+export interface PayoutProfile {
+  profileId: string;
+  displayName: string;
+  email: string;
+}
+
+export interface PayoutReferredProfile {
+  profileId: string;
+  displayName: string;
+}
+
+export interface PayoutsSummary {
+  totalReferralEarnings: string;
+  paidOut: string;
+  pendingPayouts: string;
+  payoutSuccessRate: number;
+  currency: string;
+}
+
+export interface ReferralPayout {
+  referralId: string;
+  referrer: PayoutProfile;
+  referred: PayoutReferredProfile;
+  amount: string;
+  currency: string;
+  payoutStatus: PayoutStatus;
+  transferReference: string;
+  processingFee: string | null;
+  processedAt: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface PayoutsResponse {
+  summary: PayoutsSummary;
+  data: ReferralPayout[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }

@@ -1,15 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { ReferralsApi } from "../referrals.api";
 import type { ReferralParams } from "../types/referrals.types";
-// import type { ReferrersParams } from "../types/referrers.types";
+import type { ReferrersParams } from "../types/referrers.types";
 import type { PayoutParams } from "../types/payouts.types";
 import type { EarningsParams } from "../types/earnings.types";
-import { ReferrersFilters } from "../schemas/referrers.filter.schema";
-
-type ReferrersParams = ReferrersFilters & {
-  page: number;
-  pageSize: number;
-};
 
 export function useReferrals(params: ReferralParams) {
   return useQuery({
@@ -38,15 +32,39 @@ export function useReferrers(filters: ReferrersParams) {
     status: filters.status === "ALL" ? undefined : filters.status,
     qualification:
       filters.qualification === "ALL" ? undefined : filters.qualification,
-    dateFrom: filters.dateFrom || undefined,
-    dateTo: filters.dateTo || undefined,
+    dateFrom: filters.dateFrom
+      ? new Date(`${filters.dateFrom}T00:00:00`).toISOString()
+      : undefined,
+    dateTo: filters.dateTo
+      ? new Date(`${filters.dateTo}T00:00:00`).toISOString()
+      : undefined,
+    page: filters.page,
+    pageSize: filters.pageSize,
+    sort: filters.sort || undefined,
   };
   return useQuery({
     queryKey: ["referrals", "referrers", params],
     queryFn: () => ReferralsApi.getReferrers(params),
   });
 }
-export function usePayouts(params: PayoutParams) {
+export function usePayouts(filters: PayoutParams) {
+  const params = {
+    referrerProfileId: filters.referrerProfileId || undefined,
+    payoutStatus:
+      filters.payoutStatus === "ALL" ? undefined : filters.payoutStatus,
+    referrerStatus:
+      filters.referrerStatus === "All" ? undefined : filters.referrerStatus,
+    search: filters.search?.trim() || undefined,
+    sort: filters.sort || undefined,
+    dateFrom: filters.dateFrom
+      ? new Date(`${filters.dateFrom}T00:00:00`).toISOString()
+      : undefined,
+    dateTo: filters.dateTo
+      ? new Date(`${filters.dateTo}T00:00:00`).toISOString()
+      : undefined,
+    page: filters.page,
+    pageSize: filters.pageSize,
+  };
   return useQuery({
     queryKey: ["referrals", "payouts", params],
     queryFn: () => ReferralsApi.getPayouts(params),

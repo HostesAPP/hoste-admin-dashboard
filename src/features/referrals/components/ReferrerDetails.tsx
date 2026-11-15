@@ -2,7 +2,6 @@
 import { ReferralDateFilters } from "./referral.date.filters";
 import { referralInDateRange } from "../referrals.date.utils";
 
-
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -38,7 +37,7 @@ export function ReferrerDetails({
   onBack,
   backLabel = "Back to Referrers",
 }: {
-  referrer: DirectoryReferrer;
+  referrer: ReferrerDetails;
   history: ReferrerHistoryRecord[];
   periodEnd: string;
   onBack: () => void;
@@ -238,7 +237,13 @@ export function ReferrerDetails({
             ]}
             onChange={setStatus}
           />
-          <ReferralDateFilters label="Referral date range" {...dates} onChange={(name, value) => setDates((previous) => ({ ...previous, [name]: value }))} />
+          <ReferralDateFilters
+            label="Referral date range"
+            {...dates}
+            onChange={(name, value) =>
+              setDates((previous) => ({ ...previous, [name]: value }))
+            }
+          />
         </div>
         <Table className="text-xs">
           <TableHeader className="bg-muted/20">

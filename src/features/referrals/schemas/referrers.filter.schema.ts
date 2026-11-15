@@ -8,6 +8,7 @@ export const referrersFilterSchema = z.object({
   dateTo: z.string(),
 });
 export type ReferrersFilters = z.infer<typeof referrersFilterSchema>;
+export type ReferrersParams = Partial<ReferrersFilters>;
 export const REFERRERS_FILTER_DEFAULTS: ReferrersFilters = {
   search: "",
   status: "ALL",

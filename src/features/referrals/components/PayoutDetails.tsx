@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Ref, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -26,12 +26,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { DirectoryReferrer } from "../types/referrers.types";
+import type {
+  DirectoryReferrer,
+  ReferrersDetails,
+} from "../types/referrers.types";
 import type {
   ReferralPayout,
   PayoutEvent,
   PayoutRewardRecord,
 } from "../types/payouts.types";
+import { ReferrerDetails } from "./ReferrerDetails";
 import { formatPayoutDate } from "../payouts.format";
 import { PayoutStatusBadge } from "./PayoutStatusBadge";
 import { ReferrerStatusBadge } from "./ReferrersControls";
@@ -95,17 +99,16 @@ export function PayoutDetails({
   timeline,
   audit,
   onBack,
-  onViewReferrer,
 }: {
   payout: ReferralPayout;
-  referrer?: DirectoryReferrer;
+  referrer?: ReferrersDetails;
   rewards: PayoutRewardRecord[];
   timeline: PayoutEvent[];
   audit: PayoutEvent[];
   onBack: () => void;
-  onViewReferrer: () => void;
 }) {
   const [modal, setModal] = useState<"receipt" | "rewards" | null>(null);
+  const [viewingReferrer, setViewingReferrer] = useState(false);
   const includedRewards = rewards.filter(
     (reward) => reward.payoutId === payout.id,
   );
@@ -144,6 +147,19 @@ export function PayoutDetails({
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+
+  if (viewingReferrer && referrer) {
+    return (
+      <ReferrerDetails
+        referrer={referrer}
+        history={history}
+        periodEnd={periodEnd}
+        onBack={() => setViewingReferrer(false)}
+        backLabel="Back to Payout Details"
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       <header className="flex items-center justify-between">

@@ -1,4 +1,12 @@
-import { number } from "zod";
+import { ReferrersFilters } from "../schemas/referrers.filter.schema";
+import { QualifyingStatus, ReferralStatus } from "./referrals.types";
+
+export type ProfileStatus =
+  | "PENDING"
+  | "ACTIVE"
+  | "REJECTED"
+  | "SUSPENDED"
+  | "DELETED";
 
 // Display models for the supplied Referrers design, separate from API contracts.
 export interface DirectoryReferrer {
@@ -23,6 +31,18 @@ export interface DirectoryReferrer {
   };
 }
 
+export interface ReferredPerson {
+  referralId: string;
+  profileid: string;
+  displayName: string;
+  email: string;
+  profileStatus: ProfileStatus;
+  profileType: string;
+  referralStatus: ReferralStatus;
+  qualifyingStatus: QualifyingStatus;
+  referredAt: string;
+}
+
 export interface ReferrersDetails {
   profileId: string;
   displayName: string;
@@ -30,6 +50,7 @@ export interface ReferrersDetails {
   profileType: string;
   profileStatus: string;
   totalReferred: string;
+  referred?: ReferredPerson[];
   qualified: string;
   earnings: string;
   paid: string;
@@ -73,9 +94,8 @@ export interface ReferrersSummary {
   rewardReferrals: number;
 }
 
-export interface ReferrersParams {
-  period?: number;
-  search?: string;
+export type ReferrersParams = ReferrersFilters & {
   page?: number;
   pageSize?: number;
-}
+  sort?: "newest" | "oldest";
+};

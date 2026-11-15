@@ -1,11 +1,12 @@
 import { apiClient } from "@/lib/api-client";
 import { ReferralParams } from "./types/referrals.types";
 import { ReferrerDirectory } from "./types/referrers.types";
-import { PayoutParams } from "./types/payouts.types";
+// import { PayoutParams } from "./types/payouts.types";
 import { EarningsParams } from "./types/earnings.types";
-import { ReferrersFilters } from "./schemas/referrers.filter.schema";
+import { ReferrersParams } from "./schemas/referrers.filter.schema";
+import { PayoutsParams } from "./schemas/payouts.filter.schema";
+import { PayoutsResponse } from "./types/payouts.types";
 
-type ReferrersParams = Partial<ReferrersFilters>;
 export class ReferralsApi {
   static async getReferral(id: string) {
     return apiClient(`/api/v1/referrals/${id}`, {
@@ -56,7 +57,7 @@ export class ReferralsApi {
       `/referrals/admin/referrers${queryString ? `?${queryString}` : ""}`,
     );
   }
-  static async getPayouts(params: PayoutParams) {
+  static async getPayouts(params: PayoutsParams) {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
       if (value !== null && value !== undefined) {
@@ -64,8 +65,8 @@ export class ReferralsApi {
       }
     }
     const queryString = query.toString();
-    return apiClient(
-      `/api/v1/referrals/admin/payouts${queryString ? `?${queryString}` : ""}`,
+    return apiClient<PayoutsResponse>(
+      `/referrals/admin/payouts${queryString ? `?${queryString}` : ""}`,
     );
   }
   static async getEarnings(params: EarningsParams) {

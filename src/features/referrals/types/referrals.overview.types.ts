@@ -4,13 +4,20 @@ export type ReferralTab =
   | "Referral Activity"
   | "Referrers"
   | "Rewards & Approvals"
-  | "Referral Earnings"
-  | "Payouts";
+  | "Payouts"
+  | "Referral Earnings";
 export type ReferralRange = "30" | "7" | "1";
 export type ReferralMetric =
-  "referrals" | "registrations" | "successful" | "rewards";
+  | "referrals"
+  | "registrations"
+  | "successful"
+  | "rewards";
 export type PromoterType =
-  "Student" | "Club" | "Brand" | "Individual" | "Partner";
+  | "Student"
+  | "Club"
+  | "Brand"
+  | "Individual"
+  | "Partner";
 
 export interface ReferralOverviewSummary {
   periodEnd: string;

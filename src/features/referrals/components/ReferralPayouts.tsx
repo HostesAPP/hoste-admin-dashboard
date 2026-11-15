@@ -2,8 +2,7 @@
 import { ReferralDateFilters } from "./referral.date.filters";
 import { referralInDateRange } from "../referrals.date.utils";
 
-
-import { useState } from "react";
+import { Ref, useEffect, useState } from "react";
 import Link from "next/link";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -30,30 +29,28 @@ import {
   PAYOUT_FILTER_DEFAULTS,
   type PayoutsFilters,
 } from "../schemas/payouts.filter.schema";
+import type { ReferrersFilters } from "../schemas/referrers.filter.schema";
 import { downloadReferralCsv } from "../referrals.export";
 import { formatPayoutDate } from "../payouts.format";
 import { ReferralTabs } from "./ReferralTabs";
 import { ReferrersPagination, ReferrersSelect } from "./ReferrersControls";
-import { ReferrerDetails } from "./ReferrerDetails";
 import { PayoutStatusBadge } from "./PayoutStatusBadge";
 import { PayoutOverviewChart } from "./PayoutOverviewChart";
 import { PayoutDetails } from "./PayoutDetails";
+import { usePayouts, useReferrers } from "../hooks/referrals.hook";
+import { useDebouncedValue } from "../hooks/useDebounce";
 
 export interface ReferralPayoutsProps extends PayoutsData {
-  referrers: DirectoryReferrer[];
   history: ReferrerHistoryRecord[];
   onTabChange: (tab: ReferralTab) => void;
 }
 
 export function ReferralPayouts({
-  rows,
   summary,
   chart,
   rewards,
   timeline,
   audit,
-  referrers,
-  history,
   onTabChange,
 }: ReferralPayoutsProps) {
   const { register, control, setValue } = useForm<PayoutsFilters>({
@@ -61,71 +58,77 @@ export function ReferralPayouts({
     defaultValues: PAYOUT_FILTER_DEFAULTS,
   });
   const filters = useWatch({ control }) as PayoutsFilters;
+  const referrerfilters = useWatch({ control }) as ReferrersFilters;
+  const payoutDebouncedSearch = useDebouncedValue(filters.search ?? "", 400);
+  const ReferrerDebouncedSearch = useDebouncedValue(
+    referrerfilters.search ?? "",
+    400,
+  );
+  const [page, setPage] = useState(1);
+  const {
+    data: PayoutData,
+    isPending,
+    isError,
+  } = usePayouts({
+    ...filters,
+    search: payoutDebouncedSearch,
+    page,
+    pageSize: 20,
+  });
+  const {
+    data: ReferrersData,
+    isError: isReferrersError,
+    isPending: isReferrersPending,
+  } = useReferrers({
+    ...referrerfilters,
+    search: ReferrerDebouncedSearch,
+    page,
+    pageSize: 20,
+  });
+  const rows = PayoutData?.data ?? [];
+  const history = ReferrersData?.details ?? [];
+  const summaryData = PayoutData?.summary;
+  const totalPages = PayoutData?.totalPages ?? 1;
+  const total = PayoutData?.total ?? 0;
+  const pageSize = PayoutData?.pageSize ?? 20;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [viewingReferrer, setViewingReferrer] = useState(false);
-  const [pagination, setPagination] = useState({ page: 1, size: 10 });
-  const resetPage = () =>
-    setPagination((previous) => ({ ...previous, page: 1 }));
-  const changeDates = (name: "dateFrom" | "dateTo", value: string) => {
-    setValue(name, value);
-    resetPage();
-  };
-  const inRange = (date: string) => referralInDateRange(date, filters.dateFrom, filters.dateTo);
-  const filtered = rows
-    .filter((row) => {
-      const referrer = referrers.find((person) => person.id === row.referrerId);
-      return (
-        inRange(row.createdAt) &&
-        (filters.status === "ALL" || row.status === filters.status) &&
-        (filters.referrer === "ALL" || row.referrerId === filters.referrer) &&
-        `${referrer?.name} ${row.id} ${row.reference ?? ""}`
-          .toLowerCase()
-          .includes(filters.search.trim().toLowerCase())
-      );
-    })
-    .sort((a, b) =>
-      filters.sort === "NEWEST"
-        ? Date.parse(b.createdAt) - Date.parse(a.createdAt)
-        : Date.parse(a.createdAt) - Date.parse(b.createdAt),
-    );
-  const page = Math.min(
-    pagination.page,
-    Math.max(1, Math.ceil(filtered.length / pagination.size)),
+  const inRange = (date: string) =>
+    referralInDateRange(date, filters.dateFrom, filters.dateTo);
+  const selected = rows.find((row) => row.referrer.profileId === selectedId);
+  const selectedReferrer = history.find(
+    (person) => person.profileId === selected?.referrer.profileId,
   );
-  const selected = rows.find((row) => row.id === selectedId);
-  const selectedReferrer = referrers.find(
-    (person) => person.id === selected?.referrerId,
-  );
-  const options = [
+
+  const filtersToRender = [
     {
-      name: "status" as const,
+      name: "payoutStatus" as const,
       label: "Payout status",
-      options: payoutsFilterSchema.shape.status.options.map((value) => ({
+      options: payoutsFilterSchema.shape.payoutStatus.options.map((value) => ({
         value,
         label: value === "ALL" ? "All Statuses" : value,
       })),
     },
     {
-      name: "referrer" as const,
-      label: "Payout referrer",
+      name: "referrerStatus" as const,
+      label: "Referrer status",
       options: [
         { value: "ALL", label: "All Referrers" },
-        ...referrers
-          .filter((person) => rows.some((row) => row.referrerId === person.id))
-          .map((person) => ({ value: person.id, label: person.name })),
+        { value: "ACTIVE", label: "Active" },
+        { value: "INACTIVE", label: "Inactive" },
+        { value: "SUSPENDED", label: "Suspended" },
       ],
     },
     {
       name: "sort" as const,
       label: "Payout sort order",
       options: [
-        { value: "NEWEST", label: "Newest First" },
-        { value: "OLDEST", label: "Oldest First" },
+        { value: "newest", label: "Newest First" },
+        { value: "oldest", label: "Oldest First" },
       ],
     },
   ];
   const exportRows = () => {
-    if (filtered.length === 0) {
+    if (rows.length === 0) {
       toast.error("No payouts to export.");
       return;
     }
@@ -141,15 +144,17 @@ export function ReferralPayouts({
           "Payout Date",
           "Reference",
         ],
-        ...filtered.map((row) => [
-          row.id,
-          referrers.find((person) => person.id === row.referrerId)?.name ?? "",
-          row.rewardsIncluded,
+        ...rows.map((row) => [
+          row.referralId,
+          history.find((person) => person.profileId === row.referrer.profileId)
+            ?.displayName ?? "",
+          history.find((person) => person.profileId === row.referrer.profileId)
+            ?.totalReferred ?? 0,
           row.amount,
           row.currency,
-          row.status,
+          row.payoutStatus,
           row.paidAt ?? "",
-          row.reference ?? "",
+          row.transferReference ?? "",
         ]),
       ],
       "hoste-referral-payouts.csv",
@@ -159,31 +164,31 @@ export function ReferralPayouts({
   const metrics = [
     {
       label: "TOTAL REFERRAL EARNINGS",
-      value: `₦${summary.totalEarnings.toLocaleString()}`,
+      value: `₦${summaryData?.totalReferralEarnings?.toLocaleString()}`,
       detail: "Total qualifying rewards generated",
       tone: "text-foreground",
     },
     {
       label: "PAID OUT",
-      value: `₦${summary.paidOut.toLocaleString()}`,
+      value: `₦${summaryData?.paidOut?.toLocaleString() ?? "0"}`,
       detail: "Successfully paid rewards",
       tone: "text-success",
     },
     {
       label: "PENDING PAYOUTS",
-      value: `₦${summary.pending.toLocaleString()}`,
+      value: `₦${summaryData?.pendingPayouts?.toLocaleString() ?? "0"}`,
       detail: "Rewards awaiting payout",
       tone: "text-muted-foreground",
     },
     {
       label: "PAYOUT SUCCESS RATE",
-      value: summary.successRate,
+      value: summaryData?.payoutSuccessRate,
       detail: "Successful payout transactions",
       tone: "text-success",
     },
   ];
-  const renderFilter = (name: "status" | "referrer" | "sort") => {
-    const config = options.find((option) => option.name === name)!;
+  const renderFilter = (name: "payoutStatus" | "referrerStatus" | "sort") => {
+    const config = filtersToRender.find((filter) => filter.name === name)!;
     return (
       <Controller
         control={control}
@@ -195,7 +200,7 @@ export function ReferralPayouts({
             options={config.options}
             onChange={(value) => {
               field.onChange(value);
-              resetPage();
+              setPage(1);
             }}
           />
         )}
@@ -205,28 +210,16 @@ export function ReferralPayouts({
   return (
     <div className="mx-auto min-w-[1024px] max-w-[1600px] space-y-5 px-6 py-6 tracking-normal">
       {selected ? (
-        viewingReferrer && selectedReferrer ? (
-          <ReferrerDetails
-            referrer={selectedReferrer}
-            history={history}
-            periodEnd={summary.periodEnd}
-            onBack={() => setViewingReferrer(false)}
-            backLabel="Back to Payout Details"
-          />
-        ) : (
-          <PayoutDetails
-            payout={selected}
-            referrer={selectedReferrer}
-            rewards={rewards}
-            timeline={timeline}
-            audit={audit}
-            onBack={() => {
-              setSelectedId(null);
-              setViewingReferrer(false);
-            }}
-            onViewReferrer={() => setViewingReferrer(true)}
-          />
-        )
+        <PayoutDetails
+          payout={selected}
+          referrer={selectedReferrer}
+          rewards={rewards}
+          timeline={timeline}
+          audit={audit}
+          onBack={() => {
+            setSelectedId(null);
+          }}
+        />
       ) : (
         <>
           <header className="flex items-center justify-between">
@@ -238,7 +231,15 @@ export function ReferralPayouts({
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <ReferralDateFilters label="Payout date range" dateFrom={filters.dateFrom} dateTo={filters.dateTo} onChange={changeDates} />
+              <ReferralDateFilters
+                label="Payout date range"
+                dateFrom={filters.dateFrom}
+                dateTo={filters.dateTo}
+                onChange={(name, value) => {
+                  setValue(name, value);
+                  setPage(1);
+                }}
+              />
               <Button
                 variant="outline"
                 className="text-xs"
@@ -293,18 +294,28 @@ export function ReferralPayouts({
               <div className="relative min-w-60 flex-1">
                 <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  {...register("search", { onChange: resetPage })}
+                  {...register("search", {
+                    onChange: () => setPage(1),
+                  })}
                   aria-label="Search payouts"
                   placeholder="Search referrer, payout ID or transaction ref..."
                   className="h-9 bg-muted/20 pl-9 text-[11px]"
                 />
               </div>
-              {renderFilter("status")}
-              <ReferralDateFilters label="Payout table date range" dateFrom={filters.dateFrom} dateTo={filters.dateTo} onChange={changeDates} />
-              {renderFilter("referrer")}
+              {renderFilter("payoutStatus")}
+              <ReferralDateFilters
+                label="Payout table date range"
+                dateFrom={filters.dateFrom}
+                dateTo={filters.dateTo}
+                onChange={(name, value) => {
+                  setValue(name, value);
+                  setPage(1);
+                }}
+              />
+              {renderFilter("referrerStatus")}
               <div className="ml-auto">{renderFilter("sort")}</div>
             </div>
-            <div className="min-h-[370px]">
+            <div className="min-h-92.5">
               <Table className="text-xs">
                 <TableHeader>
                   <TableRow>
@@ -327,43 +338,42 @@ export function ReferralPayouts({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered
-                    .slice((page - 1) * pagination.size, page * pagination.size)
-                    .map((row) => (
-                      <TableRow key={row.id} className="h-12">
-                        <TableCell className="font-semibold">
-                          {referrers.find(
-                            (person) => person.id === row.referrerId,
-                          )?.name ?? "—"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {row.rewardsIncluded} rewards
-                        </TableCell>
-                        <TableCell className="font-semibold">
-                          ₦{row.amount.toLocaleString()}
-                        </TableCell>
-                        <TableCell>
-                          <PayoutStatusBadge status={row.status} />
-                        </TableCell>
-                        <TableCell className="text-[11px] text-muted-foreground">
-                          {formatPayoutDate(row.paidAt)}
-                        </TableCell>
-                        <TableCell className="text-[11px] text-muted-foreground">
-                          {row.reference ?? "—"}
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="link"
-                            size="xs"
-                            aria-label={`View payout ${row.id}`}
-                            onClick={() => setSelectedId(row.id)}
-                          >
-                            View
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  {filtered.length === 0 && (
+                  {rows.map((row) => (
+                    <TableRow key={row.referralId} className="h-12">
+                      <TableCell className="font-semibold">
+                        {row.referrer.displayName}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {history.find(
+                          (h) => h.profileId === row.referrer.profileId,
+                        )?.totalReferred ?? 0}{" "}
+                        rewards
+                      </TableCell>
+                      <TableCell className="font-semibold">
+                        ₦{row.amount.toLocaleString()}
+                      </TableCell>
+                      <TableCell>
+                        <PayoutStatusBadge status={row.payoutStatus} />
+                      </TableCell>
+                      <TableCell className="text-[11px] text-muted-foreground">
+                        {formatPayoutDate(row.paidAt)}
+                      </TableCell>
+                      <TableCell className="text-[11px] text-muted-foreground">
+                        {row.transferReference ?? "—"}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="link"
+                          size="xs"
+                          aria-label={`View payout ${row.referralId}`}
+                          onClick={() => setSelectedId(row.referrer.profileId)}
+                        >
+                          View
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {!isPending && rows.length === 0 && (
                     <TableRow>
                       <TableCell
                         colSpan={7}
@@ -378,10 +388,10 @@ export function ReferralPayouts({
             </div>
             <ReferrersPagination
               page={page}
-              count={filtered.length}
-              size={pagination.size}
+              count={totalPages}
+              size={pageSize}
               noun="payout records"
-              onChange={(next) => setPagination({ ...pagination, page: next })}
+              onChange={setPage}
             />
           </section>
         </>

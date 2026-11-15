@@ -73,7 +73,6 @@ export function ReferralsOverview({
   activityRecords,
   activityPromoters,
   activitySummary,
-  directoryRows,
   directoryHistory,
   directorySummary,
   rewardsSnapshot,
@@ -213,7 +212,6 @@ export function ReferralsOverview({
     return (
       <ReferralPayouts
         {...payoutData}
-        referrers={directoryRows}
         history={directoryHistory}
         onTabChange={setTab}
       />
