@@ -61,15 +61,19 @@ export function ReferralEarnings({
   const summary = initialData.summary;
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
-  const filteredRows = rows.filter(
-    (row) =>
-      row.referrer.displayName
-        .toLowerCase()
-        .includes("search"?.toLowerCase() ?? "") ||
-      row.referred.displayName
-        .toLowerCase()
-        .includes("search"?.toLowerCase() ?? ""),
+
+  const filteredRows = rows.filter((row) => {
+    const query = search.trim().toLowerCase();
+
+    return (
+      row.referrer.displayName.toLowerCase().includes(query) ||
+      row.referred.displayName.toLowerCase().includes(query)
+    );
+  });
+
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredRows.length / 10)),
   );
 
   function getDateRange(startDate?: string, endDate?: string) {
@@ -371,8 +375,8 @@ export function ReferralEarnings({
             onChange={changeDates}
           />
           {renderFilter("sort", "Earning sort order", [
-            { value: "NEWEST", label: "Newest First" },
-            { value: "OLDEST", label: "Oldest First" },
+            { value: "newest", label: "Newest First" },
+            { value: "oldest", label: "Oldest First" },
           ])}
         </div>
         <div className="min-h-[360px]">
@@ -398,7 +402,7 @@ export function ReferralEarnings({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows
+              {filteredRows
                 .slice((currentPage - 1) * 10, currentPage * 10)
                 .map((row) => (
                   <TableRow key={row.referralId} className="h-14">
@@ -434,7 +438,7 @@ export function ReferralEarnings({
                     </TableCell>
                   </TableRow>
                 ))}
-              {!rows.length && (
+              {!filteredRows.length && (
                 <TableRow>
                   <TableCell
                     colSpan={7}
