@@ -1,9 +1,4 @@
-import {
-  Controller,
-  type Control,
-  type UseFormRegister,
-  type UseFormSetValue,
-} from "react-hook-form";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,55 +9,55 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  referralActivitySchema,
-  type ReferralActivityFilters,
-} from "../schemas/referral.activity.schema";
+  ReferralFilters,
+  referralFilterSchema,
+} from "../schemas/referral.filter.schema";
 
 const FILTERS = [
   {
-    name: "status" as const,
-    label: "Status",
-    options: referralActivitySchema.shape.status.options.map((value) => ({
+    name: "referralStatus" as const,
+    label: "Referral Status",
+    options: referralFilterSchema.shape.referralStatus.options.map((value) => ({
       value,
       label: value === "ALL" ? "All" : value,
     })),
   },
   {
-    name: "type" as const,
-    label: "Type",
-    options: referralActivitySchema.shape.type.options.map((value) => ({
+    name: "payoutStatus" as const,
+    label: "Payout Status",
+    options: referralFilterSchema.shape.payoutStatus.options.map((value) => ({
       value,
       label: value === "ALL" ? "All" : value,
     })),
   },
-  {
-    name: "reward" as const,
-    label: "Reward",
-    options: [
-      { value: "ALL", label: "All" },
-      { value: "EARNED", label: "Earned" },
-      { value: "NONE", label: "Not earned" },
-    ],
-  },
+  // {
+  //   name: "reward" as const,
+  //   label: "Reward",
+  //   options: [
+  //     { value: "ALL", label: "All" },
+  //     { value: "EARNED", label: "Earned" },
+  //     { value: "NONE", label: "Not earned" },
+  //   ],
+  // },
 ];
 
 export function ReferralActivityFiltersBar({
-  control,
-  register,
-  setValue,
-  filters,
   selectedCount,
   onClear,
 }: {
-  control: Control<ReferralActivityFilters>;
-  register: UseFormRegister<ReferralActivityFilters>;
-  setValue: UseFormSetValue<ReferralActivityFilters>;
-  filters: ReferralActivityFilters;
   selectedCount: number;
   onClear: () => void;
 }) {
+  const { control, setValue, watch, register } =
+    useFormContext<ReferralFilters>();
+  const filters = useWatch({ control });
   const chips = [
-    ...(["dateFrom", "dateTo"] as const).filter((name) => filters[name]).map((name) => ({ name, label: `${name === "dateFrom" ? "From" : "To"}: ${filters[name]}` })),
+    ...(["dateFrom", "dateTo"] as const)
+      .filter((name) => filters[name])
+      .map((name) => ({
+        name,
+        label: `${name === "dateFrom" ? "From" : "To"}: ${filters[name]}`,
+      })),
     ...FILTERS.filter((item) => filters[item.name] !== "ALL").map((item) => ({
       name: item.name,
       label: `${item.label}: ${item.options.find((option) => option.value === filters[item.name])?.label}`,
@@ -135,7 +130,14 @@ export function ReferralActivityFiltersBar({
               key={chip.name}
               type="button"
               aria-label={`Remove ${chip.label} filter`}
-              onClick={() => setValue(chip.name, chip.name === "dateFrom" || chip.name === "dateTo" ? "" : "ALL")}
+              onClick={() =>
+                setValue(
+                  chip.name,
+                  chip.name === "dateFrom" || chip.name === "dateTo"
+                    ? ""
+                    : "ALL",
+                )
+              }
               className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/20 px-2 py-1 font-medium"
             >
               {chip.label}

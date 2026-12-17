@@ -1,9 +1,9 @@
 "use client";
 
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import type { PayoutChartPoint } from "../types/payouts.types";
+import { WeeklySummary } from "./ReferralPayouts";
 
-export function PayoutOverviewChart({ data }: { data: PayoutChartPoint[] }) {
+export function PayoutOverviewChart({ data }: { data: WeeklySummary[] }) {
   return (
     <section className="rounded-lg border border-border bg-card p-5">
       <div className="flex justify-between">

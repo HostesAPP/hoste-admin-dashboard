@@ -7,9 +7,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { EarningsData } from "../types/earnings.types";
 
-export function EarningsChart({ data }: { data: EarningsData["chart"] }) {
+export interface EarningsChartPoint {
+  date?: string;
+  earned?: number;
+  paid: number;
+}
+
+export type EarningsChartData = EarningsChartPoint[];
+
+export function EarningsChart({ data }: { data: EarningsChartData }) {
   return (
     <section className="border-y border-border bg-card px-5 py-4">
       <div className="flex justify-between">

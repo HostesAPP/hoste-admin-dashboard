@@ -1,10 +1,9 @@
-import type { RewardStatus } from "../types/rewards.types";
-
-export function RewardStatusBadge({ status }: { status: RewardStatus }) {
+import { ReferralStatus } from "../types/referrals.types";
+export function RewardStatusBadge({ status }: { status: ReferralStatus }) {
   const tone =
-    status === "Pending Review"
+    status === "PENDING"
       ? "bg-primary/10 text-primary"
-      : status === "Rejected"
+      : status === "CANCELLED"
         ? "bg-destructive/10 text-destructive"
         : "bg-success/10 text-success";
   return (

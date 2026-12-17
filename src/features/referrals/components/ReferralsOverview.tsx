@@ -1,7 +1,4 @@
 "use client";
-import { ReferralDateFilters } from "./referral.date.filters";
-
-
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bell, Download, Search } from "lucide-react";
@@ -9,14 +6,21 @@ import { toast } from "sonner";
 import { ReferralActivity } from "./ReferralActivity";
 import { ReferralPayouts } from "./ReferralPayouts";
 import { ReferralEarnings } from "./referral.earnings";
-import type { EarningsData } from "../types/earnings.types";
+import type { ReferrersFilters } from "../schemas/referrers.filter.schema";
+import {
+  EARNINGS_FILTER_DEFAULTS,
+  EarningsFilters,
+} from "../schemas/earnings.schema";
+import {
+  REFERRAL_FILTER_DEFAULTS,
+  ReferralFilters,
+} from "../schemas/referral.filter.schema";
 import { RewardsApprovals } from "./RewardsApprovals";
 import { ReferrersDirectory } from "./ReferrersDirectory";
-import { reviewMockReward } from "../data/rewards.data";
-import type { PayoutsData } from "../types/payouts.types";
 import type { RewardReferrer, RewardsSnapshot } from "../types/rewards.types";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import type {
-  DirectoryReferrer,
   ReferrerHistoryRecord,
   ReferrersSummary,
 } from "../types/referrers.types";
@@ -46,66 +50,126 @@ import {
 } from "./ReferralOverviewPanels";
 import { ReferralPerformanceChart } from "./ReferralPerformanceChart";
 import { RecentReferralsTable, ReferrersTable } from "./ReferralOverviewTables";
-
+import {
+  useEarnings,
+  useReferrers,
+  useReferralOverview,
+  useReferrals,
+  useTopReferrers,
+} from "../hooks/referrals.hook";
+import { REFERRERS_FILTER_DEFAULTS } from "../schemas/referrers.filter.schema";
+import { earningsFilterSchema } from "../schemas/earnings.schema";
+import { referralFilterSchema } from "../schemas/referral.filter.schema";
+import { referrersFilterSchema } from "../schemas/referrers.filter.schema";
+import { useDebouncedValue } from "@/lib/useDebounce";
 
 interface ReferralsOverviewProps {
-  summary: ReferralOverviewSummary;
-  topReferrers: ReferrerOverview[];
-  promoters: ReferrerOverview[];
-  activity: ReferralActivityOverview[];
   chartData: ReferralPerformancePoint[];
-  activityRecords: ActivityReferral[];
-  activityPromoters: ActivityPromoter[];
-  activitySummary: ActivitySummary;
-  directoryRows: DirectoryReferrer[];
-  directoryHistory: ReferrerHistoryRecord[];
-  directorySummary: ReferrersSummary;
-  rewardsSnapshot: RewardsSnapshot;
-  rewardReferrers: RewardReferrer[];
-  payoutData: PayoutsData;
-  earningsData: EarningsData;
 }
 
-export function ReferralsOverview({
-  summary,
-  topReferrers,
-  promoters,
-  activity,
-  chartData,
-  activityRecords,
-  activityPromoters,
-  activitySummary,
-  directoryRows,
-  directoryHistory,
-  directorySummary,
-  rewardsSnapshot,
-  rewardReferrers,
-  payoutData,
-  earningsData,
-}: ReferralsOverviewProps) {
-  const [search, setSearch] = useState("");
-  const [dates, setDates] = useState({ dateFrom: "", dateTo: "" });
-  const [tab, setTab] = useState<ReferralTab>("Overview");
-  const [rewards, setRewards] = useState(rewardsSnapshot);
-  const query = search.trim().toLowerCase();
-  const inRange = (date: string) =>
-    referralInDateRange(date, dates.dateFrom, dates.dateTo);
-  const referrers = topReferrers.filter((row) =>
-    `${row.name} ${row.code} ${row.type}`.toLowerCase().includes(query),
-  );
-  const referrals = activity.filter((row) => {
-    const promoter = promoters.find((item) => item.id === row.referrerId);
-    return (
-      inRange(row.date) &&
-      `${row.id} ${row.referredUser} ${promoter?.name} ${promoter?.code}`
-        .toLowerCase()
-        .includes(query)
-    );
+export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
+  const earningsForm = useForm<EarningsFilters>({
+    resolver: zodResolver(earningsFilterSchema),
+    defaultValues: EARNINGS_FILTER_DEFAULTS,
   });
+
+  const referrersForm = useForm<ReferrersFilters>({
+    resolver: zodResolver(referrersFilterSchema),
+    defaultValues: REFERRERS_FILTER_DEFAULTS,
+  });
+
+  const referralsForm = useForm<ReferralFilters>({
+    resolver: zodResolver(referralFilterSchema),
+    defaultValues: REFERRAL_FILTER_DEFAULTS,
+  });
+
+  // Watch each form's values
+  const earningsFilters = useWatch({
+    control: earningsForm.control,
+  });
+
+  const referrersFilters = useWatch({
+    control: referrersForm.control,
+  });
+
+  const referralsFilters = useWatch({
+    control: referralsForm.control,
+  });
+
+  // const [earningsParams, setEarningsParams] = useState<EarningsParams>(
+  //   EARNINGS_FILTER_DEFAULTS,
+  // );
+  // const [referrersParams, setReferrersParams] = useState<ReferrersParams>(
+  //   REFERRERS_FILTER_DEFAULTS,
+  // );
+  // const [referralsParams, setReferralsParams] = useState<ReferralParams>(
+  //   REFERRAL_FILTER_DEFAULTS,
+  // );
+  const [tab, setTab] = useState<ReferralTab>("Overview");
+  const [search, setSearch] = useState("");
+  const referralDebouncedSearch = useDebouncedValue(
+    referralsFilters.search,
+    400,
+  );
+  const referrerDebouncedSearch = useDebouncedValue(
+    referrersFilters.search,
+    400,
+  );
+  const {
+    data: earningsData,
+    refetch,
+    isLoading,
+    isError,
+    isFetching,
+    error,
+  } = useEarnings(earningsFilters);
+  const {
+    data: referrersData,
+    isLoading: isReferrersLoading,
+    isError: isReferrersError,
+  } = useReferrers({ ...referrersFilters, search: referrerDebouncedSearch });
+  const {
+    data: referralsData,
+    isLoading: isReferralsLoading,
+    isError: isReferralsError,
+  } = useReferrals({ ...referralsFilters, search: referralDebouncedSearch });
+  const { data: directoryData, isLoading: isDirectoryLoading } =
+    useReferralOverview();
+  const { data: topReferrersData, isLoading: isTopReferrersLoading } =
+    useTopReferrers(20);
+  const earningData = earningsData?.data ?? [];
+  const referrals = referralsData?.data ?? [];
+  const referrersResponse = referrersData?.data ?? [];
+  const topReferrers = topReferrersData?.data ?? [];
+  const summary = earningsData?.summary;
+  const overviewSummary = directoryData?.data;
+  const journey = overviewSummary?.funnel;
+
+  const reward = 1000;
+  const inRange = (date: string) =>
+    referralInDateRange(
+      date,
+      earningsFilters.dateFrom ?? "",
+      earningsFilters.dateTo ?? "",
+    );
+  const referrers = topReferrers.filter((row) =>
+    `${row.displayName} ${row.email} ${row.profileType}`
+      .toLowerCase()
+      .includes(search.trim().toLowerCase()),
+  );
+  // const referrals = activity.filter((row) => {
+  //   const promoter = promoters.find((item) => item.id === row.referrerId);
+  //   return (
+  //     inRange(row.date) &&
+  //     `${row.id} ${row.referredUser} ${promoter?.name} ${promoter?.code}`
+  //       .toLowerCase()
+  //       .includes(query)
+  //   );
+  // });
   const performance = chartData.filter((row) => inRange(row.date));
   const tabRows =
     tab === "Rewards & Approvals"
-      ? referrals.filter((row) => row.rewardStatus !== null)
+      ? referrals.filter((row) => row.status !== null)
       : tab === "Payouts"
         ? referrals.filter((row) => row.payout !== null)
         : referrals;
@@ -124,12 +188,12 @@ export function ReferralsOverview({
               "Paid",
             ],
             ...referrers.map((row) => [
-              row.name,
-              row.code,
-              row.type,
-              row.total,
-              row.successful,
-              row.earned,
+              row.displayName,
+              row.email,
+              row.profileType,
+              row.totalReferred,
+              row.qualified,
+              row.earnings,
               row.paid,
             ]),
           ]
@@ -146,19 +210,19 @@ export function ReferralsOverview({
               "Date",
             ],
             ...tabRows.map((row) => {
-              const promoter = promoters.find(
-                (item) => item.id === row.referrerId,
+              const promoter = referrersResponse.find(
+                (item) => item.profileId === row.referred.profileId,
               );
               return [
                 row.id,
-                promoter?.name ?? "",
-                promoter?.code ?? "",
-                row.referredUser,
-                row.status,
-                row.rewardStatus ?? "",
-                row.rewardAmount,
-                row.payout ?? "",
-                row.date,
+                promoter?.displayName ?? "",
+                promoter?.referrerCode ?? "",
+                row.referred?.displayName ?? "",
+                row.status ?? "",
+                row.status ?? "",
+                row.reward.amount ?? "",
+                row.payout.processingFee ?? "",
+                row.createdAt ?? "",
               ];
             }),
           ];
@@ -168,68 +232,79 @@ export function ReferralsOverview({
     }
     downloadReferralCsv(
       rows,
-      `hoste-referrals-${tab.toLowerCase().replaceAll(" ", "-")}-${dates.dateFrom || "start"}-${dates.dateTo || "end"}.csv`,
+      `hoste-referrals-${tab.toLowerCase().replaceAll(" ", "-")}-${referralsFilters.dateFrom || "start"}-${referralsFilters.dateTo || "end"}.csv`,
     );
     toast.success("Referral report exported.");
   };
 
   if (tab === "Referral Activity") {
+    if (isReferralsLoading) return <div>Loading...</div>;
+
+    if (isReferralsError) return <div>Something went wrong.</div>;
+
+    if (!referralsData) return null;
     return (
-      <ReferralActivity
-        rows={activityRecords}
-        promoters={activityPromoters}
-        summary={activitySummary}
-        onTabChange={setTab}
-      />
+      <FormProvider {...referralsForm}>
+        <ReferralActivity
+          data={referralsData}
+          promoters={referrersResponse}
+          onTabChange={setTab}
+        />
+      </FormProvider>
     );
   }
 
   if (tab === "Referrers") {
+    if (isReferrersLoading) return <div>Loading...</div>;
+
+    if (isReferrersError) return <div>Something went wrong.</div>;
+
+    if (!referrersData) return null;
     return (
-      <ReferrersDirectory
-        rows={directoryRows}
-        history={directoryHistory}
-        summary={directorySummary}
-        onTabChange={setTab}
-      />
+      <FormProvider {...referralsForm}>
+        <ReferrersDirectory data={referrersData} onTabChange={setTab} />
+      </FormProvider>
     );
   }
 
   if (tab === "Rewards & Approvals") {
+    if (isReferralsLoading) return <div>Loading...</div>;
+
+    if (isReferralsError) return <div>Something went wrong.</div>;
+
+    if (!referralsData) return null;
     return (
       <RewardsApprovals
-        snapshot={rewards}
-        referrers={rewardReferrers}
+        referralsSnapshot={referralsData}
         onTabChange={setTab}
-        onReview={async (id, decision, note) => {
-          const response = await reviewMockReward(rewards, id, decision, note);
-          setRewards(response);
-          toast.success(
-            decision === "Approved" ? "Reward approved." : "Reward rejected.",
-          );
-        }}
       />
     );
   }
 
   if (tab === "Payouts") {
-    return (
-      <ReferralPayouts
-        {...payoutData}
-        referrers={directoryRows}
-        history={directoryHistory}
-        onTabChange={setTab}
-      />
-    );
+    return <ReferralPayouts history={referrersResponse} onTabChange={setTab} />;
   }
 
   if (tab === "Referral Earnings") {
+    if (isLoading) return <div>Loading...</div>;
+
+    if (isError) return <div>Something went wrong.</div>;
+
+    if (!earningsData) return null;
+
     return (
-      <ReferralEarnings
-        initialData={earningsData}
-        referrers={directoryRows}
-        onTabChange={setTab}
-      />
+      <FormProvider {...earningsForm}>
+        <ReferralEarnings
+          initialData={earningsData}
+          referrers={referrersResponse}
+          isFetching={isFetching}
+          isLoading={isLoading}
+          isError={isError}
+          error={error}
+          refetch={refetch}
+          onTabChange={setTab}
+        />
+      </FormProvider>
     );
   }
 
@@ -282,7 +357,13 @@ export function ReferralsOverview({
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <ReferralDateFilters label="Referral date range" {...dates} onChange={(name, value) => setDates((previous) => ({ ...previous, [name]: value }))} />
+            {/* <ReferralDateFilters
+              label="Referral date range"
+              {...dates}
+              onChange={(name, value) =>
+                setDates((previous) => ({ ...previous, [name]: value }))
+              }
+            /> */}
             <Button
               variant="outline"
               className="bg-card text-xs"
@@ -305,11 +386,11 @@ export function ReferralsOverview({
                   </span>
                 </span>
                 <span className="rounded bg-primary/10 px-3 py-1 font-semibold text-primary">
-                  ₦{summary.reward.toLocaleString()} per successful referral
+                  ₦{reward.toLocaleString()} per successful referral
                 </span>
                 <span className="text-muted-foreground">
-                  Promoters earn ₦{summary.reward.toLocaleString()} when a
-                  referred user completes the required qualifying action.
+                  Promoters earn ₦{reward.toLocaleString()} when a referred user
+                  completes the required qualifying action.
                 </span>
               </div>
               <Link
@@ -319,31 +400,24 @@ export function ReferralsOverview({
                 Manage Settings <ArrowRight className="size-3" />
               </Link>
             </div>
-            <ReferralMetrics summary={summary} />
-            <ReferralJourney summary={summary} />
+            <ReferralMetrics summary={overviewSummary} />
+            <ReferralJourney summary={journey} />
             <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-5">
               <ReferralPerformanceChart data={performance} />
-              <ReferralRules summary={summary} />
+              <ReferralRules />
             </div>
-            <ReferralAttention summary={summary} onNavigate={setTab} />
+            <ReferralAttention summary={overviewSummary} onNavigate={setTab} />
             <ReferrersTable
               rows={referrers}
               onViewAll={() => setTab("Referrers")}
             />
             <RecentReferralsTable
               rows={referrals}
-              referrers={promoters}
               onViewAll={() => setTab("Referral Activity")}
             />
           </>
-        ) : tab === "Referrers" ? (
-          <ReferrersTable rows={referrers} />
         ) : (
-          <RecentReferralsTable
-            rows={tabRows}
-            referrers={promoters}
-            title={tab}
-          />
+          <ReferrersTable rows={referrers} />
         )}
       </div>
     </div>

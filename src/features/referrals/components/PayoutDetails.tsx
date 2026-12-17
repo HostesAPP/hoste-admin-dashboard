@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Ref, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -26,17 +26,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { DirectoryReferrer } from "../types/referrers.types";
+import type {
+  DirectoryReferrer,
+  ReferredPerson,
+  ReferrersDetails,
+} from "../types/referrers.types";
 import type {
   ReferralPayout,
   PayoutEvent,
   PayoutRewardRecord,
 } from "../types/payouts.types";
+import { ReferrerDetails } from "./ReferrerDetails";
 import { formatPayoutDate } from "../payouts.format";
 import { PayoutStatusBadge } from "./PayoutStatusBadge";
 import { ReferrerStatusBadge } from "./ReferrersControls";
 
-function PayoutRewardsTable({ rows }: { rows: PayoutRewardRecord[] }) {
+function PayoutRewardsTable({ rows }: { rows: ReferredPerson[] }) {
   return (
     <Table className="text-[11px]">
       <TableHeader className="bg-muted/30">
@@ -59,16 +64,14 @@ function PayoutRewardsTable({ rows }: { rows: PayoutRewardRecord[] }) {
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id} className="h-10">
+          <TableRow key={row.referralId} className="h-10">
             <TableCell>{row.referralId}</TableCell>
-            <TableCell>{row.referredUser}</TableCell>
-            <TableCell>{row.qualification}</TableCell>
-            <TableCell className="font-semibold">
-              ₦{row.reward.toLocaleString()}
-            </TableCell>
+            <TableCell>{row.displayName}</TableCell>
+            <TableCell>{row.qualifyingStatus}</TableCell>
+            <TableCell className="font-semibold">₦1000</TableCell>
             <TableCell>
               <span className="rounded-full bg-success/10 px-2 py-0.5 text-[9px] font-semibold text-success">
-                {row.status}
+                {row.referralStatus}
               </span>
             </TableCell>
           </TableRow>
@@ -91,46 +94,44 @@ function PayoutRewardsTable({ rows }: { rows: PayoutRewardRecord[] }) {
 export function PayoutDetails({
   payout,
   referrer,
-  rewards,
-  timeline,
+  // timeline,
   audit,
   onBack,
-  onViewReferrer,
 }: {
   payout: ReferralPayout;
-  referrer?: DirectoryReferrer;
-  rewards: PayoutRewardRecord[];
-  timeline: PayoutEvent[];
-  audit: PayoutEvent[];
+  referrer?: ReferrersDetails;
+  // timeline: PayoutEvent[];
+  audit?: PayoutEvent[];
   onBack: () => void;
-  onViewReferrer: () => void;
 }) {
   const [modal, setModal] = useState<"receipt" | "rewards" | null>(null);
-  const includedRewards = rewards.filter(
-    (reward) => reward.payoutId === payout.id,
+  const [viewingReferrer, setViewingReferrer] = useState(false);
+  const history = referrer?.referred ?? [];
+  const auditEvents = (audit ?? []).filter(
+    (event) => event.payoutId === payout.referralId,
   );
-  const events = timeline.filter((event) => event.payoutId === payout.id);
-  const auditEvents = audit.filter((event) => event.payoutId === payout.id);
+  // const onViewingReferrer =
   const amount = `₦${payout.amount.toLocaleString()}`;
-  const canViewReceipt = payout.status === "Paid" && payout.paidAt !== null;
+  const canViewReceipt =
+    payout.payoutStatus === "COMPLETED" && payout.paidAt !== null;
   const summaryFields = [
-    ["PAYOUT ID", payout.id],
-    ["REFERRER", referrer?.name ?? "—"],
-    ["REFERRAL CODE", referrer?.code ?? "—"],
+    ["PAYOUT ID", payout.referralId],
+    ["REFERRER", payout.referrer?.displayName ?? "—"],
+    ["REFERRAL CODE", referrer?.referrerCode ?? "—"],
     ["PAYOUT AMOUNT", amount],
-    ["REWARDS INCLUDED", `${payout.rewardsIncluded} rewards`],
+    ["REWARDS INCLUDED", `${referrer?.qualified} rewards`],
     ["CURRENCY", payout.currency],
   ];
   const downloadReceipt = () => {
     const text = [
       "HOSTE REFERRAL PAYOUT RECEIPT",
-      `Payout ID: ${payout.id}`,
-      `Referrer: ${referrer?.name ?? "—"}`,
-      `Referral code: ${referrer?.code ?? "—"}`,
+      `Payout ID: ${payout.referralId}`,
+      `Referrer: ${payout.referrer?.displayName ?? "—"}`,
+      `Referral code: ${referrer?.referrerCode ?? "—"}`,
       `Amount: ${payout.currency} ${payout.amount.toLocaleString()}`,
-      `Rewards included: ${payout.rewardsIncluded}`,
-      `Status: ${payout.status}`,
-      `Transaction reference: ${payout.reference ?? "—"}`,
+      `Rewards included: ${referrer?.qualified}`,
+      `Status: ${payout.payoutStatus}`,
+      `Transaction reference: ${payout.transferReference ?? "—"}`,
       `Payment date: ${formatPayoutDate(payout.paidAt, true)}`,
     ].join("\n");
     const url = URL.createObjectURL(
@@ -138,12 +139,24 @@ export function PayoutDetails({
     );
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${payout.id}-receipt.txt`;
+    anchor.download = `${payout.referralId}-receipt.txt`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+
+  if (viewingReferrer && referrer) {
+    return (
+      <ReferrerDetails
+        referrer={referrer}
+        history={history}
+        onBack={() => setViewingReferrer(false)}
+        backLabel="Back to Payout Details"
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       <header className="flex items-center justify-between">
@@ -164,7 +177,7 @@ export function PayoutDetails({
       </header>
       <section className="flex items-center justify-between rounded-lg border border-border bg-card p-5">
         <div>
-          <h2 className="text-lg font-bold">Payout #{payout.id}</h2>
+          <h2 className="text-lg font-bold">Payout #{payout.amount}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Created {formatPayoutDate(payout.createdAt, true)}
           </p>
@@ -173,10 +186,10 @@ export function PayoutDetails({
           <div className="text-right">
             <p className="text-2xl font-bold">{amount}</p>
             <p className="text-[11px] text-muted-foreground">
-              {payout.rewardsIncluded} rewards included
+              {referrer?.qualified} rewards included
             </p>
           </div>
-          <PayoutStatusBadge status={payout.status} dot />
+          <PayoutStatusBadge status={payout.payoutStatus} dot />
         </div>
       </section>
       <div className="grid grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-5">
@@ -199,10 +212,10 @@ export function PayoutDetails({
             <p className="mb-4 mt-1 text-xs text-muted-foreground">
               Referral rewards included in this payout.
             </p>
-            <PayoutRewardsTable rows={includedRewards.slice(0, 4)} />
+            <PayoutRewardsTable rows={history.slice(0, 4)} />
             <div className="mt-3 flex items-center justify-between gap-2 text-[10px]">
               <span className="text-muted-foreground">
-                {payout.rewardsIncluded} rewards included · Total {amount}
+                {referrer?.qualified} rewards included · Total {amount}
               </span>
               <button
                 type="button"
@@ -270,7 +283,7 @@ export function PayoutDetails({
             <div className="mt-4 flex items-center gap-3">
               <Avatar className="size-10">
                 <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
-                  {referrer?.name
+                  {referrer?.displayName
                     .split(" ")
                     .slice(0, 2)
                     .map((part) => part[0])
@@ -278,21 +291,25 @@ export function PayoutDetails({
                 </AvatarFallback>
               </Avatar>
               <div>
-                <h3 className="text-xs font-bold">{referrer?.name ?? "—"}</h3>
+                <h3 className="text-xs font-bold">
+                  {referrer?.displayName ?? "—"}
+                </h3>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">
-                  Referral Code: {referrer?.code ?? "—"}
+                  Referral Code: {referrer?.referrerCode ?? "—"}
                 </p>
               </div>
             </div>
             <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
               Account Status:{" "}
-              {referrer && <ReferrerStatusBadge status={referrer.status} />}
+              {referrer && (
+                <ReferrerStatusBadge status={referrer.profileStatus} />
+              )}
             </p>
             <button
               type="button"
               disabled={!referrer}
               className="mt-3 flex items-center gap-1 text-xs font-semibold text-primary disabled:opacity-50"
-              onClick={onViewReferrer}
+              onClick={() => setViewingReferrer(true)}
             >
               View Referrer Details <ArrowRight className="size-3" />
             </button>
@@ -300,34 +317,59 @@ export function PayoutDetails({
           <section className="rounded-lg border border-border bg-card p-5">
             <h2 className="text-sm font-bold">Payout Timeline</h2>
             <ol className="mt-4 space-y-5">
-              {events.map((event) => (
-                <li key={event.id} className="flex gap-3">
-                  {event.completed ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-success" />
-                  ) : (
-                    <CircleDot className="size-4 shrink-0 text-primary" />
-                  )}
-                  <div>
-                    <p className="text-xs font-semibold">{event.label}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground">
-                      {event.actor} · {formatPayoutDate(event.date, true)}
-                    </p>
-                  </div>
-                </li>
-              ))}
+              <li className="flex gap-3">
+                {payout.createdAt ? (
+                  <CheckCircle2 className="size-4 shrink-0 text-success" />
+                ) : (
+                  <CircleDot className="size-4 shrink-0 text-primary" />
+                )}
+                <div>
+                  <p className="text-xs font-semibold capitalize">
+                    payout created
+                  </p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {payout.createdAt}
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-3">
+                {payout.processedAt ? (
+                  <CheckCircle2 className="size-4 shrink-0 text-success" />
+                ) : (
+                  <CircleDot className="size-4 shrink-0 text-primary" />
+                )}
+                <div>
+                  <p className="text-xs font-semibold capitalize">
+                    payout processing
+                  </p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {payout.processedAt}
+                  </p>
+                </div>
+              </li>
+              <li className="flex gap-3">
+                {payout.paidAt ? (
+                  <CheckCircle2 className="size-4 shrink-0 text-success" />
+                ) : (
+                  <CircleDot className="size-4 shrink-0 text-primary" />
+                )}
+                <div>
+                  <p className="text-xs font-semibold capitalize">
+                    payout completed
+                  </p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {payout.paidAt}
+                  </p>
+                </div>
+              </li>
             </ol>
-            {events.length === 0 && (
-              <p className="mt-4 text-xs text-muted-foreground">
-                No timeline events available.
-              </p>
-            )}
           </section>
           <section className="rounded-lg border border-border bg-card p-5">
             <h2 className="text-sm font-bold">Transaction Information</h2>
             <dl className="mt-4 space-y-3">
               {[
-                ["TRANSACTION REFERENCE", payout.reference ?? "—"],
-                ["PAYMENT STATUS", payout.status],
+                ["TRANSACTION REFERENCE", payout.transferReference ?? "—"],
+                ["PAYMENT STATUS", payout.payoutStatus],
                 ["PAYMENT DATE", formatPayoutDate(payout.paidAt, true)],
               ].map(([label, value]) => (
                 <div
@@ -336,7 +378,7 @@ export function PayoutDetails({
                 >
                   <dt className="text-[10px] text-muted-foreground">{label}</dt>
                   <dd
-                    className={`mt-1 text-xs font-semibold ${label === "PAYMENT STATUS" && payout.status === "Paid" ? "text-success" : ""}`}
+                    className={`mt-1 text-xs font-semibold ${label === "PAYMENT STATUS" && payout.payoutStatus === "COMPLETED" ? "text-success" : ""}`}
                   >
                     {value}
                   </dd>
@@ -383,14 +425,14 @@ export function PayoutDetails({
               {modal === "rewards" ? "Rewards Included" : "Payout Receipt"}
             </DialogTitle>
             <DialogDescription>
-              {payout.id} · {referrer?.name ?? "—"}
+              {payout.referred.displayName} · {referrer?.displayName ?? "—"}
             </DialogDescription>
           </DialogHeader>
           {modal === "rewards" ? (
             <>
-              <PayoutRewardsTable rows={includedRewards} />
+              <PayoutRewardsTable rows={history} />
               <p className="text-xs text-muted-foreground">
-                Showing {includedRewards.length} of {payout.rewardsIncluded}{" "}
+                Showing {referrer?.qualified} of {referrer?.totalReferred}{" "}
                 rewards.
               </p>
             </>
@@ -399,8 +441,8 @@ export function PayoutDetails({
               <dl className="space-y-3 text-xs">
                 {[
                   ...summaryFields,
-                  ["TRANSACTION REFERENCE", payout.reference ?? "—"],
-                  ["PAYMENT STATUS", payout.status],
+                  ["TRANSACTION REFERENCE", payout.transferReference ?? "—"],
+                  ["PAYMENT STATUS", payout.payoutStatus],
                   ["PAYMENT DATE", formatPayoutDate(payout.paidAt, true)],
                 ].map(([label, value]) => (
                   <div

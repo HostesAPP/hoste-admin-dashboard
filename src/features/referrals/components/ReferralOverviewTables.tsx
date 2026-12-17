@@ -9,10 +9,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import type {
-  ReferralActivityOverview,
-  ReferrerOverview,
-} from "../types/referrals.overview.types";
+import { TopReferrer } from "../types/referrers.types";
+import { ReferralRecord } from "../types/referrals.types";
 
 export function ReferralTag({ label }: { label: string }) {
   const tone =
@@ -38,7 +36,7 @@ export function ReferrersTable({
   rows,
   onViewAll,
 }: {
-  rows: ReferrerOverview[];
+  rows: TopReferrer[];
   onViewAll?: () => void;
 }) {
   const [page, setPage] = useState(1);
@@ -87,7 +85,7 @@ export function ReferrersTable({
         </TableHeader>
         <TableBody>
           {rows.slice(offset, offset + 10).map((row, index) => (
-            <TableRow key={row.id} className="h-10">
+            <TableRow key={row.displayName} className="h-10">
               <TableCell>
                 <span
                   className={`inline-flex size-5 items-center justify-center rounded-full text-[10px] font-semibold ${offset + index === 0 ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
@@ -96,20 +94,20 @@ export function ReferrersTable({
                 </span>
               </TableCell>
               <TableCell>
-                <span className="font-semibold">{row.name}</span>{" "}
+                <span className="font-semibold">{row.displayName}</span>{" "}
                 <span className="text-[9px] text-muted-foreground">
-                  ({row.code})
+                  {row.profileType ? `(${row.profileType})` : ""}
                 </span>
               </TableCell>
               <TableCell>
-                <ReferralTag label={row.type} />
+                <ReferralTag label={row.profileType} />
               </TableCell>
-              <TableCell>{row.total}</TableCell>
+              <TableCell>{row.totalReferred}</TableCell>
               <TableCell className="font-semibold text-primary">
-                {row.successful}
+                {row.qualified}
               </TableCell>
               <TableCell className="font-semibold">
-                ₦{row.earned.toLocaleString()}
+                ₦{row.earnings.toLocaleString()}
               </TableCell>
               <TableCell className="text-right font-semibold text-success">
                 ₦{row.paid.toLocaleString()}
@@ -163,15 +161,14 @@ export function ReferrersTable({
 
 export function RecentReferralsTable({
   rows,
-  referrers,
   title = "Recent Referrals",
   onViewAll,
 }: {
-  rows: ReferralActivityOverview[];
-  referrers: ReferrerOverview[];
+  rows: ReferralRecord[];
   title?: string;
   onViewAll?: () => void;
 }) {
+  const referrers = rows.map((referrer) => referrer.referrer);
   return (
     <section className="rounded-lg border border-border bg-card p-5">
       <div className="mb-3 flex items-center justify-between">
@@ -215,7 +212,7 @@ export function RecentReferralsTable({
         <TableBody>
           {rows.map((row) => {
             const referrer = referrers.find(
-              (item) => item.id === row.referrerId,
+              (item) => item.profileId === row.referrer.profileId,
             );
             return (
               <TableRow key={row.id} className="h-10">
@@ -223,22 +220,22 @@ export function RecentReferralsTable({
                   {row.id}
                 </TableCell>
                 <TableCell className="font-semibold">
-                  {referrer?.name ?? "—"}
+                  {referrer?.displayName ?? "—"}
                 </TableCell>
                 <TableCell>
-                  {referrer && <ReferralTag label={referrer.type} />}
+                  {referrer && <ReferralTag label={referrer.profileType} />}
                 </TableCell>
-                <TableCell>{row.referredUser}</TableCell>
+                <TableCell>{row.referred.displayName}</TableCell>
                 <TableCell>
                   <ReferralTag label={row.status} />
                 </TableCell>
                 <TableCell>
-                  {row.rewardStatus ? (
+                  {row.status ? (
                     <span className="flex items-center gap-1">
-                      <ReferralTag label={row.rewardStatus} />
-                      {row.rewardStatus === "Approved" && (
+                      <ReferralTag label={row.status} />
+                      {row.status === "QUALIFIED" && (
                         <span className="text-success">
-                          (₦{row.rewardAmount.toLocaleString()})
+                          (₦{row.reward.amount.toLocaleString()})
                         </span>
                       )}
                     </span>
@@ -249,18 +246,21 @@ export function RecentReferralsTable({
                   )}
                 </TableCell>
                 <TableCell>
-                  {row.payout ? <ReferralTag label={row.payout} /> : "—"}
+                  {row.qualifyingStatus ? (
+                    <ReferralTag label={row.status} />
+                  ) : (
+                    "—"
+                  )}
                 </TableCell>
                 <TableCell className="text-right text-muted-foreground">
-                  {new Date(`${row.date}T00:00:00Z`).toLocaleDateString(
-                    "en-US",
-                    {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                      timeZone: "UTC",
-                    },
-                  )}
+                  {row.updatedAt
+                    ? new Date(row.updatedAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      })
+                    : "—"}
                 </TableCell>
               </TableRow>
             );

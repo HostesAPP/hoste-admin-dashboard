@@ -1,11 +1,8 @@
 "use client";
 import { ReferralDateFilters } from "./referral.date.filters";
 
-
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Controller, useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useFormContext } from "react-hook-form";
 import { Download, RefreshCw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,15 +15,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { mockEarningsAdapter } from "../earnings.adapter";
-import { earningInRange, filterEarnings } from "../earnings.utils";
-import {
-  EARNINGS_FILTER_DEFAULTS,
-  earningsFilterSchema,
-  type EarningsFilters,
-} from "../schemas/earnings.schema";
-import type { EarningsAdapter, EarningsData } from "../types/earnings.types";
-import type { DirectoryReferrer } from "../types/referrers.types";
+import { earningInRange } from "../earnings.utils";
+import { type EarningsFilters } from "../schemas/earnings.schema";
+import type {
+  ReferralEarningsResponse,
+  ReferralEarning,
+} from "../types/earnings.types";
+import type { ReferrersDetails } from "../types/referrers.types";
 import type { ReferralTab } from "../types/referrals.overview.types";
 import { formatPayoutDate } from "../payouts.format";
 import { downloadReferralCsv } from "../referrals.export";
@@ -34,40 +29,132 @@ import { ReferrersPagination, ReferrersSelect } from "./ReferrersControls";
 import { ReferralTabs } from "./ReferralTabs";
 import { PayoutStatusBadge } from "./PayoutStatusBadge";
 import { EarningsChart } from "./earnings.chart";
-import { ReferralConfiguration } from "./referral.configuration";
+// import { ReferralConfiguration } from "./referral.configuration";
+import { WeeklySummary } from "./ReferralPayouts";
 
 export function ReferralEarnings({
   initialData,
   referrers,
+  refetch,
+  isLoading,
+  isFetching,
+  isError,
+  error,
   onTabChange,
-  adapter = mockEarningsAdapter,
 }: {
-  initialData: EarningsData;
-  referrers: DirectoryReferrer[];
+  initialData: ReferralEarningsResponse;
+  referrers: ReferrersDetails[];
+  refetch: () => void;
+  isFetching: boolean;
+  isError: boolean;
+  error: Error | null;
+  isLoading: boolean;
   onTabChange: (tab: ReferralTab) => void;
-  adapter?: EarningsAdapter;
 }) {
-  const client = useQueryClient();
-  const queryKey = ["referrals", "earnings", adapter.cacheKey];
-  const query = useQuery({
-    queryKey,
-    queryFn: () => adapter.load(),
-    initialData,
-  });
-  const { register, control, setValue } = useForm<EarningsFilters>({
-    resolver: zodResolver(earningsFilterSchema),
-    defaultValues: EARNINGS_FILTER_DEFAULTS,
-  });
-  const filters = useWatch({ control }) as EarningsFilters;
+  // const filters = useWatch({ control }) as EarningsFilters;
+  const { register, control, setValue, watch } =
+    useFormContext<EarningsFilters>();
+  const dateFrom = watch("dateFrom");
+  const dateTo = watch("dateTo");
+  const [search, setSearch] = useState("");
+  const rows = initialData.data ?? [];
+  const summary = initialData.summary;
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
-  const data = query.data;
-  const rows = filterEarnings(
-    data.rows,
-    referrers,
-    filters,
+
+  const filteredRows = rows.filter((row) => {
+    const query = search.trim().toLowerCase();
+
+    return (
+      row.referrer.displayName.toLowerCase().includes(query) ||
+      row.referred.displayName.toLowerCase().includes(query)
+    );
+  });
+
+  const currentPage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredRows.length / 10)),
   );
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / 10)));
+
+  function getDateRange(startDate?: string, endDate?: string) {
+    const today = new Date();
+
+    const end = endDate ? new Date(endDate) : new Date(today);
+
+    const start = startDate ? new Date(startDate) : new Date(end);
+
+    if (!startDate) {
+      start.setDate(start.getDate() - 29);
+    }
+
+    return { start, end };
+  }
+
+  function groupPayoutsByWeek(
+    data: ReferralEarning[],
+    startDate: string,
+    endDate: string,
+  ): WeeklySummary[] {
+    const { start, end } = getDateRange(startDate, endDate);
+
+    const weeks: WeeklySummary[] = [];
+
+    let currentEnd = new Date(end);
+
+    while (currentEnd >= start) {
+      const currentStart = new Date(currentEnd);
+      currentStart.setDate(currentStart.getDate() - 6);
+
+      if (currentStart < start) {
+        currentStart.setTime(start.getTime());
+      }
+
+      const weeklyData = data.filter((item) => {
+        const date = new Date(item.createdAt);
+
+        return (
+          date >= currentStart &&
+          date < new Date(currentEnd.getTime() + 24 * 60 * 60 * 1000)
+        );
+      });
+
+      const pending = weeklyData.filter(
+        (item) => item.earningStatus === "PENDING",
+      );
+
+      const paid = weeklyData.filter((item) => item.earningStatus === "PAID");
+
+      const pendingTotal = pending.reduce(
+        (sum, item) => sum + Number(item.amount),
+        0,
+      );
+      const paidTotal = paid.reduce(
+        (sum, item) => sum + Number(item.amount),
+        0,
+      );
+
+      weeks.unshift({
+        weekStart: currentStart.toISOString().slice(0, 10),
+        weekEnd: currentEnd.toISOString().slice(0, 10),
+
+        pending: pendingTotal,
+
+        paid: paidTotal,
+
+        earned: pendingTotal + paidTotal,
+
+        pendingCount: pending.length,
+        paidCount: paid.length,
+      });
+
+      currentEnd = new Date(currentStart);
+      currentEnd.setDate(currentEnd.getDate() - 1);
+    }
+
+    return weeks;
+  }
+
+  const chart = groupPayoutsByWeek(rows, dateFrom ?? "", dateTo ?? "");
   const exportRows = () => {
     if (!rows.length) {
       toast.error("No earnings to export.");
@@ -85,12 +172,14 @@ export function ReferralEarnings({
           "Payout Date",
         ],
         ...rows.map((row) => [
-          row.id,
-          referrers.find((person) => person.id === row.referrerId)?.name ?? "",
-          row.referredPerson,
-          row.qualifiedAt,
+          row.referralId,
+          referrers.find(
+            (person) => person.profileId === row.referrer.profileId,
+          )?.displayName ?? "",
+          row.referred.displayName,
+          row.createdAt,
           row.amount,
-          row.status,
+          row.earningStatus,
           row.paidAt ?? "",
         ]),
       ],
@@ -103,7 +192,7 @@ export function ReferralEarnings({
     setPage(1);
   };
   const renderFilter = (
-    name: "status" | "referrer" | "sort",
+    name: "dateFrom" | "dateTo" | "sort",
     label: string,
     options: { value: string; label: string }[],
   ) => (
@@ -123,50 +212,48 @@ export function ReferralEarnings({
       )}
     />
   );
-  if (selected)
-    return (
-      <div className="mx-auto min-w-[1024px] max-w-[1600px] px-6 py-6">
-        <ReferralConfiguration
-          settings={data.configuration}
-          canManage={data.canManage}
-          onBack={() => setSelected(null)}
-          onSave={async (settings) => {
-            const configuration = await adapter.saveConfiguration(settings);
-            client.setQueryData<EarningsData>(queryKey, (previous) =>
-              previous ? { ...previous, configuration } : previous,
-            );
-            toast.success(
-              "Referral configuration saved in preview. No payouts or notifications were sent.",
-            );
-          }}
-        />
-      </div>
-    );
+  // if (selected)
+  //   return (
+  //     <div className="mx-auto min-w-[1024px] max-w-[1600px] px-6 py-6">
+  //       <ReferralConfiguration
+  //         onBack={() => setSelected(null)}
+  //         // onSave={async (settings) => {
+  //         //   const configuration = await adapter.saveConfiguration(settings);
+  //         //   client.setQueryData<EarningsData>(queryKey, (previous) =>
+  //         //     previous ? { ...previous, configuration } : previous,
+  //         //   );
+  //         //   toast.success(
+  //         //     "Referral configuration saved in preview. No payouts or notifications were sent.",
+  //         //   );
+  //         // }}
+  //       />
+  //     </div>
+  //   );
   const metrics = [
     {
       label: "Total Earnings",
-      value: `₦${data.summary.total.toLocaleString()}`,
+      value: `₦${summary.paid.toLocaleString()}`,
       detail: "Generated from qualifying referrals",
       tone: "border-primary",
       text: "text-foreground",
     },
     {
       label: "Paid",
-      value: `₦${data.summary.paid.toLocaleString()}`,
+      value: `₦${summary.paid.toLocaleString()}`,
       detail: "Successfully paid rewards",
       tone: "border-success",
       text: "text-success",
     },
     {
       label: "Pending",
-      value: `₦${data.summary.pending.toLocaleString()}`,
+      value: `₦${summary.pending.toLocaleString()}`,
       detail: "Awaiting payout",
       tone: "border-foreground",
       text: "text-foreground",
     },
     {
       label: "Successful Rewards",
-      value: data.summary.successfulRewards.toLocaleString(),
+      value: summary.successfulRewards.toLocaleString(),
       detail: "Qualifying referral rewards",
       tone: "border-success",
       text: "text-success",
@@ -183,7 +270,12 @@ export function ReferralEarnings({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <ReferralDateFilters label="Earnings date range" dateFrom={filters.dateFrom} dateTo={filters.dateTo} onChange={changeDates} />
+          <ReferralDateFilters
+            label="Earnings date range"
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onChange={changeDates}
+          />
           <Button variant="outline" className="text-xs" onClick={exportRows}>
             <Download className="size-4" />
             Export
@@ -193,29 +285,29 @@ export function ReferralEarnings({
             size="icon"
             aria-label="Refresh earnings"
             title="Refresh earnings"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
+            disabled={isLoading}
+            onClick={() => refetch()}
           >
             <RefreshCw
-              className={`size-4 ${query.isFetching ? "animate-spin" : ""}`}
+              className={`size-4 ${isFetching ? "animate-spin" : ""}`}
             />
           </Button>
         </div>
       </header>
       <ReferralTabs activeTab="Referral Earnings" onTabChange={onTabChange} />
-      {query.isError && (
+      {isError && (
         <div
           role="alert"
           className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs"
         >
           <p className="text-destructive">
-            Unable to refresh earnings. {query.error.message}
+            Unable to refresh earnings. {error?.message}
           </p>
           <Button
             variant="outline"
             size="sm"
-            disabled={query.isFetching}
-            onClick={() => void query.refetch()}
+            disabled={isFetching}
+            onClick={() => refetch()}
           >
             Try Again
           </Button>
@@ -243,8 +335,8 @@ export function ReferralEarnings({
         ))}
       </div>
       <EarningsChart
-        data={data.chart.filter((point) =>
-          earningInRange(point.date, filters.dateFrom, filters.dateTo),
+        data={chart.filter((point) =>
+          earningInRange(point.weekStart, dateFrom, dateTo),
         )}
       />
       <section className="border-y border-border bg-card py-5">
@@ -269,29 +361,22 @@ export function ReferralEarnings({
           <div className="relative">
             <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              {...register("search", { onChange: () => setPage(1) })}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               aria-label="Search earning records"
               placeholder="Search referrer or referred person..."
               className="h-9 pl-9 text-[11px]"
             />
           </div>
-          {renderFilter("status", "Earning status", [
-            { value: "ALL", label: "All Statuses" },
-            { value: "Paid", label: "Paid" },
-            { value: "Pending", label: "Pending" },
-          ])}
-          <ReferralDateFilters label="Earning records date range" dateFrom={filters.dateFrom} dateTo={filters.dateTo} onChange={changeDates} />
-          {renderFilter("referrer", "Earning referrer", [
-            { value: "ALL", label: "All Referrers" },
-            ...referrers
-              .filter((person) =>
-                data.rows.some((row) => row.referrerId === person.id),
-              )
-              .map((person) => ({ value: person.id, label: person.name })),
-          ])}
+          <ReferralDateFilters
+            label="Earning records date range"
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onChange={changeDates}
+          />
           {renderFilter("sort", "Earning sort order", [
-            { value: "NEWEST", label: "Newest First" },
-            { value: "OLDEST", label: "Oldest First" },
+            { value: "newest", label: "Newest First" },
+            { value: "oldest", label: "Oldest First" },
           ])}
         </div>
         <div className="min-h-[360px]">
@@ -317,25 +402,26 @@ export function ReferralEarnings({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows
+              {filteredRows
                 .slice((currentPage - 1) * 10, currentPage * 10)
                 .map((row) => (
-                  <TableRow key={row.id} className="h-14">
+                  <TableRow key={row.referralId} className="h-14">
                     <TableCell className="px-5 font-semibold">
-                      {referrers.find((person) => person.id === row.referrerId)
-                        ?.name ?? "Unknown referrer"}
+                      {referrers.find(
+                        (person) => person.profileId === row.referrer.profileId,
+                      )?.displayName ?? "Unknown referrer"}
                     </TableCell>
                     <TableCell className="px-5 font-semibold">
-                      {row.referredPerson}
+                      {row.referred.displayName}
                     </TableCell>
                     <TableCell className="px-5 text-[11px] text-muted-foreground">
-                      {formatPayoutDate(row.qualifiedAt)}
+                      {formatPayoutDate(row.createdAt)}
                     </TableCell>
                     <TableCell className="px-5 font-semibold">
                       ₦{row.amount.toLocaleString()}
                     </TableCell>
                     <TableCell className="px-5">
-                      <PayoutStatusBadge status={row.status} />
+                      <PayoutStatusBadge status={row.earningStatus} />
                     </TableCell>
                     <TableCell className="px-5 text-[11px] text-muted-foreground">
                       {formatPayoutDate(row.paidAt)}
@@ -344,21 +430,21 @@ export function ReferralEarnings({
                       <Button
                         variant="link"
                         size="xs"
-                        aria-label={`View earning ${row.id}`}
-                        onClick={() => setSelected(row.id)}
+                        aria-label={`View earning ${row.referralId}`}
+                        // onClick={() => setSelected(row.referralId)}
                       >
                         View
                       </Button>
                     </TableCell>
                   </TableRow>
                 ))}
-              {!rows.length && (
+              {!filteredRows.length && (
                 <TableRow>
                   <TableCell
                     colSpan={7}
                     className="py-16 text-center text-muted-foreground"
                   >
-                    {data.rows.length
+                    {rows.length
                       ? "No earnings match your filters."
                       : "No referral earnings yet."}
                   </TableCell>

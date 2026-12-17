@@ -2,17 +2,47 @@ import Link from "next/link";
 import { ArrowRight, CircleAlert, Clock3, Flag } from "lucide-react";
 import type {
   ReferralTab,
-  ReferralOverviewSummary,
+  ReferralStats,
+  Funnel,
 } from "../types/referrals.overview.types";
 
-export function ReferralMetrics({
-  summary,
-}: {
-  summary: ReferralOverviewSummary;
-}) {
+export function ReferralMetrics({ summary }: { summary?: ReferralStats }) {
+  const metricTones = {
+    totalReferrals: "primary",
+    registeredCount: "success",
+    paidCount: "success",
+    pendingPayoutCount: "tertiary",
+    totalEarningsDisbursed: "primary",
+  } as const;
+  const metricLabels = {
+    totalReferrers: "Total Referrers",
+    totalReferrals: "Total Referrals",
+    registeredCount: "Registered Referrals",
+    qualifiedCount: "Succesful Referral",
+    pendingPayoutAmount: "Pending Rewards",
+    totalEarningsDisbursed: "Total Paid",
+  } as const;
+  const formatLabel = (key: string) =>
+    key.replace(/([A-Z])/g, " $1").replace(/^./, (char) => char.toUpperCase());
+  const metrics = Object.entries(summary ?? {})
+    .filter(([key]) =>
+      [
+        "totalReferrers",
+        "totalReferrals",
+        "registeredCount",
+        "qualifiedCount",
+        "pendingPayoutAmount",
+        "totalEarningsDisbursed",
+      ].includes(key),
+    )
+    .map(([key, value]) => ({
+      label: metricLabels[key as keyof typeof metricLabels],
+      value,
+      tone: metricTones[key as keyof typeof metricTones],
+    }));
   return (
     <div className="grid grid-cols-6 gap-3">
-      {summary.metrics.map((metric) => (
+      {metrics.map((metric) => (
         <article
           key={metric.label}
           className={`min-w-0 rounded-lg border bg-card p-4 ${metric.tone === "primary" ? "border-primary" : metric.tone === "success" ? "border-success" : "border-border"}`}
@@ -27,7 +57,7 @@ export function ReferralMetrics({
           >
             {metric.value}
           </p>
-          <p
+          {/* <p
             className={`mt-2 text-[10px] ${metric.tone === "primary" ? "text-primary font-semibold" : "text-muted-foreground"}`}
           >
             {metric.detail}
@@ -36,18 +66,21 @@ export function ReferralMetrics({
             className={`mt-0.5 text-[10px] ${metric.tone === "success" ? "text-success font-semibold" : "text-muted-foreground"}`}
           >
             {metric.footnote}
-          </p>
+          </p> */}
         </article>
       ))}
     </div>
   );
 }
 
-export function ReferralJourney({
-  summary,
-}: {
-  summary: ReferralOverviewSummary;
-}) {
+export function ReferralJourney({ summary }: { summary?: Funnel }) {
+  const formatLabel = (key: string) =>
+    key.replace(/([A-Z])/g, " $1").replace(/^./, (char) => char.toUpperCase());
+  const journey = Object.entries(summary ?? {}).map(([key, value]) => ({
+    label: formatLabel(key),
+    value,
+    tone: "tertiary" as "primary" | "secondary" | "tertiary",
+  }));
   return (
     <section className="rounded-lg border border-border bg-card p-5">
       <h2 className="text-sm font-bold">Referral Journey</h2>
@@ -56,22 +89,22 @@ export function ReferralJourney({
         (Registered ≠ Successful).
       </p>
       <ol className="mt-4 flex items-center">
-        {summary.journey.map((step, index) => (
+        {journey.map((step, index) => (
           <li key={step.label} className="flex min-w-0 flex-1 items-center">
             <div
-              className={`flex-1 rounded-md border p-3 ${step.tone === "primary" ? "border-primary bg-primary/5 text-primary" : step.tone === "success" ? "border-success bg-success/10 text-success" : "border-border bg-muted/30"}`}
+              className={`flex-1 rounded-md border p-3 ${step.tone === "primary" ? "border-primary bg-primary/5 text-primary" : "border-border bg-muted/30"}`}
             >
               <p className="text-[10px]">
                 {index + 1}. {step.label}
               </p>
               <div className="mt-1 flex items-end justify-between gap-1">
                 <strong className="text-lg">{step.value}</strong>
-                <span className="text-[10px] font-medium">{step.detail}</span>
+                {/* <span className="text-[10px] font-medium">{step.detail}</span> */}
               </div>
             </div>
             {index < 4 && (
               <div className="flex w-8 shrink-0 flex-col items-center text-muted-foreground">
-                <span className="text-[9px] font-semibold">{step.rate}</span>
+                {/* <span className="text-[9px] font-semibold">{step.rate}</span> */}
                 <ArrowRight className="size-4" />
               </div>
             )}
@@ -82,11 +115,7 @@ export function ReferralJourney({
   );
 }
 
-export function ReferralRules({
-  summary,
-}: {
-  summary: ReferralOverviewSummary;
-}) {
+export function ReferralRules() {
   return (
     <section className="rounded-lg border border-border bg-card p-5">
       <h2 className="text-sm font-bold">Current Referral Rules</h2>
@@ -99,9 +128,7 @@ export function ReferralRules({
             REFERRAL REWARD
           </dt>
           <dd className="mt-1 flex items-center gap-4">
-            <strong className="text-xl text-primary">
-              ₦{summary.reward.toLocaleString()}
-            </strong>
+            <strong className="text-xl text-primary">₦1,000</strong>
             <span className="text-[10px] text-muted-foreground">
               per qualifying referral
             </span>
@@ -112,16 +139,14 @@ export function ReferralRules({
             QUALIFYING THRESHOLD
           </dt>
           <dd className="mt-1 flex items-center gap-4">
-            <strong className="text-lg">
-              ₦{summary.threshold.toLocaleString()}
-            </strong>
+            <strong className="text-lg">₦1000</strong>
             <span className="text-[10px] text-muted-foreground">
               min. first transaction
             </span>
           </dd>
         </div>
       </dl>
-      <div className="mt-5 border-t border-border pt-3 text-[10px]">
+      {/* <div className="mt-5 border-t border-border pt-3 text-[10px]">
         <p className="flex justify-between">
           <span className="text-muted-foreground">Last Updated</span>
           <strong>{summary.updatedAt}</strong>
@@ -130,7 +155,7 @@ export function ReferralRules({
           <span className="text-muted-foreground">Updated By</span>
           <strong>{summary.updatedBy}</strong>
         </p>
-      </div>
+      </div> */}
       <Link
         href="/settings"
         className="mt-4 flex items-center justify-center gap-1 rounded-md border border-primary/15 bg-primary/5 p-3 text-xs font-semibold text-primary hover:bg-primary/10"
@@ -146,12 +171,14 @@ export function ReferralAttention({
   summary,
 }: {
   onNavigate: (tab: ReferralTab) => void;
-  summary: ReferralOverviewSummary;
+  summary: ReferralStats | undefined;
 }) {
+  const requiresAttention: ReferralStats["requiresAttention"] | undefined =
+    summary?.requiresAttention;
   const items = [
     {
       label: "Pending Reward Approval",
-      count: summary.attentionCounts.rewards,
+      count: requiresAttention?.qualifiedAwaitingPayout,
       action: "Review Rewards",
       tab: "Rewards & Approvals" as const,
       icon: Clock3,
@@ -159,7 +186,7 @@ export function ReferralAttention({
     },
     {
       label: "Failed Bank Payouts",
-      count: summary.attentionCounts.payouts,
+      count: requiresAttention?.failedPayouts,
       action: "Review Payouts",
       tab: "Payouts" as const,
       icon: CircleAlert,
@@ -167,7 +194,7 @@ export function ReferralAttention({
     },
     {
       label: "Flagged / Suspicious",
-      count: summary.attentionCounts.flagged,
+      count: requiresAttention?.processingPayouts,
       action: "Review Activity",
       tab: "Referral Activity" as const,
       icon: Flag,

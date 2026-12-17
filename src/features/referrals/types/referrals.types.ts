@@ -1,12 +1,12 @@
 export type ReferralStatus =
-  | "Pending"
-  | "Converted"
-  | "Rewarded"
-  | "Expired"
-  | "Rejected";
+  | "PENDING"
+  | "QUALIFIED"
+  | "PAID"
+  | "EXPIRED"
+  | "CANCELLED";
 export type PayoutStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
 export type QualifyingStatus =
-  | "NOT_QAULIFIED"
+  | "NOT_QUALIFIED"
   | "QUALIFYING_ENGAGEMENT_COMPLETED"
   | "QUALIFIED";
 
@@ -33,16 +33,52 @@ export interface ReferralStats {
   rewardedCount: number;
   totalRewardsPaid: number;
 }
+export interface ReferralProfile {
+  profileId: string;
+  displayName: string;
+  email: string;
+  status: string;
+  profileType: string;
+}
 
-export interface ReferralParams {
-  status?: ReferralStatus;
-  qualifyingStatus?: QualifyingStatus;
-  referrerProfileId?: string;
-  referredProfileId?: string;
-  payoutStatus?: PayoutStatus;
-  search?: string;
-  dateFrom?: string;
-  dateTo?: string;
-  page?: number;
-  pageSize?: number;
+export interface ReferralReward {
+  amount: string;
+  currency: string;
+}
+
+export interface ReferralPayout {
+  status: PayoutStatus;
+  referenceId: string;
+  processingFee: string;
+  processedAt: string;
+  paidAt: string;
+}
+
+export interface ReferralRecord {
+  id: string;
+  createdAt?: string;
+  updatedAt?: string;
+  referrer: ReferralProfile;
+  referred: ReferralProfile;
+  status: ReferralStatus;
+  qualifyingStatus: QualifyingStatus;
+  qualifyingEngagementId: string;
+  reward: ReferralReward;
+  payout: ReferralPayout;
+}
+export interface ReferralSummary {
+  pending: number;
+  qualified: number;
+  paid: number;
+  totalRewards: string;
+  currency: string;
+}
+
+export interface ReferralsResponse {
+  summary: ReferralSummary;
+  data: ReferralRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }

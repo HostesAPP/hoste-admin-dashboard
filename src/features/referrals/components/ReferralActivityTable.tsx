@@ -16,10 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type {
-  ActivityPromoter,
-  ActivityReferral,
-} from "../types/referrals.activity.types";
+import { ReferralRecord } from "../types/referrals.types";
+import { ReferrersDetails } from "../types/referrers.types";
 
 export function ActivityStatus({
   status,
@@ -28,9 +26,9 @@ export function ActivityStatus({
   status: string;
   dot?: boolean;
 }) {
-  const tone = ["Paid", "Qualified"].includes(status)
+  const tone = ["QUALIFIED"].includes(status)
     ? "bg-success/10 text-success"
-    : ["Flagged", "Rejected"].includes(status)
+    : ["NOT_QUALIFIED"].includes(status)
       ? "bg-destructive/10 text-destructive"
       : "bg-primary/10 text-primary";
   return (
@@ -51,12 +49,12 @@ export function ReferralActivityTable({
   onSelectPage,
   onView,
 }: {
-  rows: ActivityReferral[];
-  promoters: ActivityPromoter[];
+  rows: ReferralRecord[];
+  promoters: ReferrersDetails[];
   selected: string[];
   onToggle: (id: string) => void;
   onSelectPage: (checked: boolean) => void;
-  onView: (row: ActivityReferral) => void;
+  onView: (row: ReferralRecord) => void;
 }) {
   const selectedOnPage = rows.filter((row) => selected.includes(row.id)).length;
   return (
@@ -98,9 +96,11 @@ export function ReferralActivityTable({
       </TableHeader>
       <TableBody>
         {rows.map((row) => {
-          const promoter = promoters.find((item) => item.id === row.referrerId);
+          const promoter = promoters.find(
+            (item) => item.profileId === row.referrer.profileId,
+          );
           const isSelected = selected.includes(row.id);
-          const flagged = row.qualification === "Flagged";
+          const flagged = row.status === "CANCELLED";
           return (
             <TableRow
               key={row.id}
@@ -130,7 +130,7 @@ export function ReferralActivityTable({
                     <AvatarFallback
                       className={`text-[9px] font-semibold ${flagged ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground"}`}
                     >
-                      {promoter?.name
+                      {promoter?.displayName
                         .split(" ")
                         .slice(0, 2)
                         .map((part) => part[0])
@@ -140,65 +140,67 @@ export function ReferralActivityTable({
                   <div className="min-w-0">
                     <p
                       className="truncate font-semibold"
-                      title={promoter?.name}
+                      title={promoter?.displayName}
                     >
-                      {promoter?.name ?? "—"}
+                      {promoter?.displayName ?? "—"}
                     </p>
                     <p
-                      title={promoter?.flagReason ?? promoter?.email}
+                      title={promoter?.profileStatus ?? promoter?.email}
                       className={`truncate text-[9px] ${flagged ? "text-destructive" : "text-muted-foreground"}`}
                     >
-                      {promoter?.flagReason ?? promoter?.email}
+                      {promoter?.profileStatus ?? promoter?.email}
                     </p>
                   </div>
                 </div>
               </TableCell>
               <TableCell>
                 <span
-                  className={`rounded-full border border-border px-2 py-0.5 text-[9px] ${promoter?.type === "Brand" ? "border-primary/10 bg-primary/5 text-primary" : "bg-muted/20 text-muted-foreground"}`}
+                  className={`rounded-full border border-border px-2 py-0.5 text-[9px] ${promoter?.profileType === "Brand" ? "border-primary/10 bg-primary/5 text-primary" : "bg-muted/20 text-muted-foreground"}`}
                 >
-                  {promoter?.type ?? "—"}
+                  {promoter?.profileType ?? "—"}
                 </span>
               </TableCell>
               <TableCell
                 className="truncate font-medium"
-                title={promoter?.code}
+                title={promoter?.referrerCode}
               >
-                {promoter?.code ?? "—"}
+                {promoter?.referrerCode ?? "—"}
               </TableCell>
               <TableCell>
-                <p className="truncate font-semibold" title={row.referredUser}>
-                  {row.referredUser}
+                <p
+                  className="truncate font-semibold"
+                  title={row.referred.displayName}
+                >
+                  {row.referred.displayName}
                 </p>
                 <p className="mt-0.5 text-[9px] text-muted-foreground">
-                  {row.referredRole} ·{" "}
-                  {new Date(`${row.date}T00:00:00Z`).toLocaleDateString(
-                    "en-GB",
-                    {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                      timeZone: "UTC",
-                    },
-                  )}
+                  {row.referred.profileType} ·{" "}
+                  {row.updatedAt
+                    ? new Date(row.updatedAt).toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      })
+                    : "-"}
                 </p>
               </TableCell>
               <TableCell>
                 <ActivityStatus
-                  status={row.qualification}
-                  dot={row.qualification !== "Flagged"}
+                  status={row.qualifyingStatus}
+                  dot={row.qualifyingStatus !== "NOT_QUALIFIED"}
                 />
               </TableCell>
               <TableCell className="font-semibold text-success">
-                {row.rewardAmount === null ? (
+                {row.reward === null ? (
                   <span className="font-normal text-muted-foreground">—</span>
                 ) : (
-                  `₦${row.rewardAmount.toLocaleString()}`
+                  `₦${row.reward.amount.toLocaleString()}`
                 )}
               </TableCell>
               <TableCell>
                 {row.payout ? (
-                  <ActivityStatus status={row.payout} />
+                  <ActivityStatus status={row.payout.status} />
                 ) : (
                   <span className="text-muted-foreground">—</span>
                 )}
@@ -234,13 +236,12 @@ export function ReferralActivityTable({
 
 export function ReferralActivityDetails({
   referral,
-  promoter,
   onClose,
 }: {
-  referral: ActivityReferral | null;
-  promoter?: ActivityPromoter;
+  referral: ReferralRecord | null;
   onClose: () => void;
 }) {
+  const promoter = referral?.referrer;
   return (
     <Dialog
       open={referral !== null}
@@ -256,24 +257,21 @@ export function ReferralActivityDetails({
         {referral && (
           <dl className="space-y-3 text-xs">
             {[
-              ["Referrer", promoter?.name],
+              ["Referrer", promoter?.displayName],
               ["Email", promoter?.email || "—"],
-              ["Type", promoter?.type],
-              ["Referral code", promoter?.code],
-              ["Referred user", referral.referredUser],
-              ["User type", referral.referredRole],
-              ["Registered", referral.date],
-              ["Qualification", referral.qualification],
+              ["Type", promoter?.profileType],
+              ["Referral code", promoter?.status ?? "—"],
+              ["Referred user", referral.referred.displayName],
+              ["User type", referral.referred.profileType],
+              ["Registered", referral.createdAt],
+              ["Qualification", referral.qualifyingStatus],
               [
                 "Reward",
-                referral.rewardAmount === null
+                referral.reward.amount === null
                   ? "—"
-                  : `₦${referral.rewardAmount.toLocaleString()}`,
+                  : `₦${referral.reward.amount.toLocaleString()}`,
               ],
-              ["Payout", referral.payout ?? "—"],
-              ...(promoter?.flagReason
-                ? [["Flag reason", promoter.flagReason]]
-                : []),
+              ["Payout", referral.payout.status ?? "—"],
             ].map(([label, value]) => (
               <div
                 key={label}
