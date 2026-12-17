@@ -1,21 +1,23 @@
 import { z } from "zod";
 
 export const earningsFilterSchema = z.object({
-  search: z.string(),
-  status: z.enum(["ALL", "Paid", "Pending"]),
+  earningStatus: z.enum(["ALL", "PAID", "PENDING"]),
   dateFrom: z.string(),
   dateTo: z.string(),
-  referrer: z.string(),
-  sort: z.enum(["NEWEST", "OLDEST"]),
+  sort: z.enum(["newest", "oldest"]),
 });
 export type EarningsFilters = z.infer<typeof earningsFilterSchema>;
+export type EarningsParams = Partial<EarningsFilters> & {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+  referrerProfileId?: string;
+};
 export const EARNINGS_FILTER_DEFAULTS: EarningsFilters = {
-  search: "",
-  status: "ALL",
+  earningStatus: "ALL",
   dateFrom: "",
   dateTo: "",
-  referrer: "ALL",
-  sort: "NEWEST",
+  sort: "newest",
 };
 
 export const referralConfigurationSchema = z.object({

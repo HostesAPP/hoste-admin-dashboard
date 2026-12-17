@@ -45,11 +45,11 @@ export function ReferrersSelect({
 }
 
 export function ReferrerStatusBadge({ status }: { status: string }) {
-  const tone = ["Active", "Qualified", "Completed"].includes(status)
+  const tone = ["ACTIVE", "INACTIVE", "SUSPENDED"].includes(status)
     ? "bg-success/10 text-success"
-    : status === "Suspended"
+    : status === "SUSPENDED"
       ? "bg-yellow/15 text-warning"
-      : status === "Pending"
+      : status === "INACTIVE"
         ? "bg-destructive/10 text-destructive"
         : "bg-muted text-muted-foreground";
   return (
@@ -66,15 +66,17 @@ export function ReferrersPagination({
   count,
   size,
   noun,
+  // pages,
   onChange,
 }: {
   page: number;
   count: number;
   size: number;
   noun: string;
+  // pages: number;
   onChange: (page: number) => void;
 }) {
-  const pages = Math.max(1, Math.ceil(count / size));
+  // const pages = Math.max(1, Math.ceil(count / size));
   return (
     <footer className="mt-5 flex items-center justify-between border-t border-border pt-4 text-[11px] text-muted-foreground">
       <span>
@@ -90,7 +92,7 @@ export function ReferrersPagination({
         >
           Previous
         </Button>
-        {Array.from({ length: pages }, (_, i) => i + 1).map((number) => (
+        {Array.from({ length: count }, (_, i) => i + 1).map((number) => (
           <Button
             key={number}
             size="icon-xs"
@@ -105,7 +107,7 @@ export function ReferrersPagination({
         <Button
           variant="outline"
           size="xs"
-          disabled={page === pages}
+          disabled={page === count}
           onClick={() => onChange(page + 1)}
         >
           Next

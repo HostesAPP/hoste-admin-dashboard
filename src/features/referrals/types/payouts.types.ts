@@ -1,12 +1,7 @@
 // View models for the supplied referral payout design, not API contracts.
 import { PayoutsFilters } from "../schemas/payouts.filter.schema";
 export type ReferralPayoutStatus = "Paid" | "Pending" | "Processing" | "Failed";
-export type PayoutStatus =
-  | "ALL"
-  | "PENDING"
-  | "PROCESSING"
-  | "COMPLETED"
-  | "FAILED";
+export type PayoutStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
 export type Sort = "newest" | "oldest";
 
 // export interface ReferralPayout {

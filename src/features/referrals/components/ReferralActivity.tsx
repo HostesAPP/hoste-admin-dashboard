@@ -1,11 +1,7 @@
 "use client";
 import { ReferralDateFilters } from "./referral.date.filters";
-import { referralInDateRange } from "../referrals.date.utils";
-
-
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useFormContext } from "react-hook-form";
 import { ChevronDown, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,17 +18,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type {
-  ActivityPromoter,
-  ActivityReferral,
-  ActivitySummary,
-} from "../types/referrals.activity.types";
+import type { ActivityReferral } from "../types/referrals.activity.types";
 import type { ReferralTab } from "../types/referrals.overview.types";
-import {
-  ACTIVITY_FILTER_DEFAULTS,
-  referralActivitySchema,
-  type ReferralActivityFilters,
-} from "../schemas/referral.activity.schema";
+import { ACTIVITY_FILTER_DEFAULTS } from "../schemas/referral.activity.schema";
 import { downloadReferralCsv } from "../referrals.export";
 import { ReferralTabs } from "./ReferralTabs";
 import { ReferralActivityFiltersBar } from "./ReferralActivityFilters";
@@ -40,57 +28,39 @@ import {
   ReferralActivityDetails,
   ReferralActivityTable,
 } from "./ReferralActivityTable";
+import { ReferralFilters } from "../schemas/referral.filter.schema";
+import { ReferralRecord, ReferralsResponse } from "../types/referrals.types";
+import { ReferrersDetails } from "../types/referrers.types";
 
 export function ReferralActivity({
-  rows,
+  data,
   promoters,
-  summary,
   onTabChange,
 }: {
-  rows: ActivityReferral[];
-  promoters: ActivityPromoter[];
-  summary: ActivitySummary;
+  data: ReferralsResponse;
+  promoters: ReferrersDetails[];
   onTabChange: (tab: ReferralTab) => void;
 }) {
-  const { control, register, setValue, reset } =
-    useForm<ReferralActivityFilters>({
-      resolver: zodResolver(referralActivitySchema),
-      defaultValues: ACTIVITY_FILTER_DEFAULTS,
-    });
-  const filters = useWatch({ control }) as ReferralActivityFilters;
+  const { control, register, setValue, reset, watch } =
+    useFormContext<ReferralFilters>();
+  const dateFrom = watch("dateFrom");
+  const dateTo = watch("dateTo");
   const [selected, setSelected] = useState<string[]>([]);
   const [pageState, setPageState] = useState({
     page: 1,
     size: 25,
-    filterKey: "",
   });
-  const [details, setDetails] = useState<ActivityReferral | null>(null);
-  const filterKey = JSON.stringify(filters);
-  const pageSize = pageState.size;
-  const query = filters.search.trim().toLowerCase();
-  const filtered = rows.filter((row) => {
-    const promoter = promoters.find((item) => item.id === row.referrerId);
-    return (
-      referralInDateRange(row.date, filters.dateFrom, filters.dateTo) &&
-      (filters.status === "ALL" || row.qualification === filters.status) &&
-      (filters.type === "ALL" || promoter?.type === filters.type) &&
-      (filters.reward === "ALL" ||
-        (filters.reward === "EARNED"
-          ? row.rewardAmount !== null
-          : row.rewardAmount === null)) &&
-      `${row.id} ${promoter?.name} ${promoter?.email} ${promoter?.code} ${row.referredUser}`
-        .toLowerCase()
-        .includes(query)
-    );
-  });
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const page =
-    pageState.filterKey === filterKey
-      ? Math.min(pageState.page, totalPages)
-      : 1;
-  const offset = (page - 1) * pageSize;
-  const pageRows = filtered.slice(offset, offset + pageSize);
-  const selectedRows = filtered.filter((row) => selected.includes(row.id));
+
+  const { page, size } = pageState;
+  const [details, setDetails] = useState<ReferralRecord | null>(null);
+  const rows = data?.data ?? [];
+  const summary = data?.summary;
+  const total = data?.total ?? 0;
+  const pageSize = data?.pageSize;
+  // const filterKey = JSON.stringify(filters);
+  // const pageSize = pageState.size;
+  // const query = filters.search.trim().toLowerCase();
+  const selectedRows = rows.filter((row) => selected.includes(row.id));
   const toggle = (id: string) =>
     setSelected((previous) =>
       previous.includes(id)
@@ -98,7 +68,7 @@ export function ReferralActivity({
         : [...previous, id],
     );
   const exportRows = (selectionOnly: boolean) => {
-    const records = selectionOnly ? selectedRows : filtered;
+    const records = selectionOnly ? selectedRows : rows;
     if (records.length === 0) {
       toast.error("No referrals to export.");
       return;
@@ -118,18 +88,20 @@ export function ReferralActivity({
           "Date",
         ],
         ...records.map((row) => {
-          const promoter = promoters.find((item) => item.id === row.referrerId);
+          const promoter = promoters.find(
+            (item) => item.profileId === row.referrer.profileId,
+          );
           return [
             row.id,
-            promoter?.name ?? "",
+            promoter?.displayName ?? "",
             promoter?.email ?? "",
-            promoter?.type ?? "",
-            promoter?.code ?? "",
-            row.referredUser,
-            row.qualification,
-            row.rewardAmount ?? "",
-            row.payout ?? "",
-            row.date,
+            promoter?.profileType ?? "",
+            promoter?.referrerCode ?? "",
+            row.referrer.displayName,
+            row.qualifyingStatus,
+            row.reward.amount ?? "",
+            row.payout.processingFee ?? "",
+            row.createdAt ?? "",
           ];
         }),
       ],
@@ -149,7 +121,12 @@ export function ReferralActivity({
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <ReferralDateFilters label="Activity date range" dateFrom={filters.dateFrom} dateTo={filters.dateTo} onChange={(name, value) => setValue(name, value)} />
+          <ReferralDateFilters
+            label="Activity date range"
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onChange={(name, value) => setValue(name, value)}
+          />
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-semibold">
               <Download className="size-4" />
@@ -158,7 +135,7 @@ export function ReferralActivity({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-56">
               <DropdownMenuItem
-                disabled={filtered.length === 0}
+                disabled={rows.length === 0}
                 onClick={() => exportRows(false)}
               >
                 Export filtered referrals
@@ -184,19 +161,18 @@ export function ReferralActivity({
               All
             </span>
           </div>
-          <p className="mt-1 text-2xl font-bold">
-            {summary.total.toLocaleString()}
-          </p>
+          <p className="mt-1 text-2xl font-bold">{total.toLocaleString()}</p>
         </article>
         <article className="rounded-lg border border-border bg-card p-4">
           <h2 className="text-xs font-semibold text-muted-foreground">
-            Registered
+            Qualified
           </h2>
           <p className="mt-1 text-2xl font-bold">
-            {summary.registered.toLocaleString()}
+            {summary.qualified.toLocaleString()}
           </p>
           <p className="mt-1 text-[11px] text-success">
-            {summary.conversionRate} conversion rate
+            {`${((summary.qualified / total) * 100).toFixed(2)}%`} conversion
+            rate
           </p>
         </article>
         <article className="rounded-lg border border-border border-t-[3px] border-t-success bg-card p-4">
@@ -204,10 +180,10 @@ export function ReferralActivity({
             Successful
           </h2>
           <p className="mt-1 text-2xl font-bold text-success">
-            {summary.successful.toLocaleString()}
+            {summary.totalRewards.toLocaleString()}
           </p>
           <p className="mt-1 text-[11px] font-semibold text-success">
-            ₦{summary.earned.toLocaleString()} earned
+            ₦{summary.totalRewards.toLocaleString()} earned
           </p>
         </article>
         <article className="rounded-lg border border-border bg-card p-4">
@@ -230,10 +206,6 @@ export function ReferralActivity({
           </p>
         </div>
         <ReferralActivityFiltersBar
-          control={control}
-          register={register}
-          setValue={setValue}
-          filters={filters}
           selectedCount={selectedRows.length}
           onClear={() => {
             reset({ ...ACTIVITY_FILTER_DEFAULTS, dateFrom: "", dateTo: "" });
@@ -241,18 +213,16 @@ export function ReferralActivity({
           }}
         />
         <ReferralActivityTable
-          rows={pageRows}
+          rows={rows}
           promoters={promoters}
           selected={selected}
           onToggle={toggle}
-          onView={setDetails}
+          onView={(row) => setDetails(row)}
           onSelectPage={(checked) =>
             setSelected((previous) =>
               checked
-                ? [...new Set([...previous, ...pageRows.map((row) => row.id)])]
-                : previous.filter(
-                    (id) => !pageRows.some((row) => row.id === id),
-                  ),
+                ? [...new Set([...previous, ...rows.map((row) => row.id)])]
+                : previous.filter((id) => !rows.some((row) => row.id === id)),
             )
           }
         />
@@ -260,36 +230,35 @@ export function ReferralActivity({
           <span>
             Showing{" "}
             <strong className="text-foreground">
-              {filtered.length ? offset + 1 : 0}–
-              {Math.min(offset + pageSize, filtered.length)}
+              {rows.length ? pageSize + 1 : 0}–
+              {Math.min(pageSize + page, rows.length)}
             </strong>{" "}
             of{" "}
             <strong className="text-foreground">
-              {filtered.length.toLocaleString()}
+              {total.toLocaleString()}
             </strong>{" "}
             referrals
           </span>
           <div className="flex items-center gap-3">
             <span>Rows per page:</span>
             <Select
-              value={String(pageSize)}
+              value={String(size)}
               onValueChange={(value) => {
-                if (value && [5, 10, 25, 50].includes(Number(value)))
-                  setPageState({ page: 1, size: Number(value), filterKey });
+                if (value && [25, 50, 75, 100].includes(Number(value))) {
+                  setPageState((prev) => ({
+                    ...prev,
+                    page: 1,
+                    size: Number(value),
+                  }));
+                }
               }}
             >
-              <SelectTrigger
-                aria-label="Activity rows per page"
-                className="h-7 w-16 text-[11px]"
-              >
+              <SelectTrigger aria-label="Activity rows per page">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent
-                align="start"
-                alignItemWithTrigger={false}
-                sideOffset={6}
-              >
-                {[5, 10, 25, 50].map((size) => (
+
+              <SelectContent>
+                {[25, 50, 75, 100].map((size) => (
                   <SelectItem key={size} value={String(size)}>
                     {size}
                   </SelectItem>
@@ -304,12 +273,16 @@ export function ReferralActivity({
               className="text-[11px]"
               disabled={page === 1}
               onClick={() =>
-                setPageState({ page: page - 1, size: pageSize, filterKey })
+                setPageState((prev) => ({
+                  ...prev,
+                  page: prev.page - 1,
+                }))
               }
             >
               Previous
             </Button>
-            {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+
+            {Array.from({ length: total }, (_, index) => index + 1).map(
               (number) => (
                 <Button
                   key={number}
@@ -318,20 +291,27 @@ export function ReferralActivity({
                   aria-label={`Activity page ${number}`}
                   aria-current={page === number ? "page" : undefined}
                   onClick={() =>
-                    setPageState({ page: number, size: pageSize, filterKey })
+                    setPageState((prev) => ({
+                      ...prev,
+                      page: number,
+                    }))
                   }
                 >
                   {number}
                 </Button>
               ),
             )}
+
             <Button
               variant="outline"
               size="sm"
               className="text-[11px]"
-              disabled={page === totalPages}
+              disabled={page === total}
               onClick={() =>
-                setPageState({ page: page + 1, size: pageSize, filterKey })
+                setPageState((prev) => ({
+                  ...prev,
+                  page: prev.page + 1,
+                }))
               }
             >
               Next
@@ -341,7 +321,6 @@ export function ReferralActivity({
       </section>
       <ReferralActivityDetails
         referral={details}
-        promoter={promoters.find((item) => item.id === details?.referrerId)}
         onClose={() => setDetails(null)}
       />
     </div>

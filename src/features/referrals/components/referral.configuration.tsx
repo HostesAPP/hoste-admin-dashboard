@@ -19,17 +19,7 @@ import {
 import { referralConfigurationSchema } from "../schemas/earnings.schema";
 import type { ReferralConfiguration as Configuration } from "../types/earnings.types";
 
-export function ReferralConfiguration({
-  settings,
-  canManage,
-  onSave,
-  onBack,
-}: {
-  settings: Configuration;
-  canManage: boolean;
-  onSave: (settings: Configuration) => Promise<void>;
-  onBack: () => void;
-}) {
+export function ReferralConfiguration({ onBack }: { onBack: () => void }) {
   const {
     register,
     control,

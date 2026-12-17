@@ -2,7 +2,7 @@
 import { ReferralDateFilters } from "./referral.date.filters";
 import { referralInDateRange } from "../referrals.date.utils";
 
-import { Ref, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -18,12 +18,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type {
-  DirectoryReferrer,
-  ReferrerHistoryRecord,
-} from "../types/referrers.types";
+import type { ReferrersDetails } from "../types/referrers.types";
 import type { ReferralTab } from "../types/referrals.overview.types";
-import type { PayoutsData } from "../types/payouts.types";
+import type { ReferralPayout } from "../types/payouts.types";
 import {
   payoutsFilterSchema,
   PAYOUT_FILTER_DEFAULTS,
@@ -37,20 +34,27 @@ import { ReferrersPagination, ReferrersSelect } from "./ReferrersControls";
 import { PayoutStatusBadge } from "./PayoutStatusBadge";
 import { PayoutOverviewChart } from "./PayoutOverviewChart";
 import { PayoutDetails } from "./PayoutDetails";
-import { usePayouts, useReferrers } from "../hooks/referrals.hook";
-import { useDebouncedValue } from "../hooks/useDebounce";
+import { usePayouts } from "../hooks/referrals.hook";
+import { useDebouncedValue } from "../../../lib/useDebounce";
 
-export interface ReferralPayoutsProps extends PayoutsData {
-  history: ReferrerHistoryRecord[];
+export interface ReferralPayoutsProps {
+  history: ReferrersDetails[];
   onTabChange: (tab: ReferralTab) => void;
 }
 
+export type WeeklySummary = {
+  weekStart: string;
+  weekEnd: string;
+  pending: number;
+  paid: number;
+  earned?: number;
+  date?: string;
+  pendingCount: number;
+  paidCount: number;
+};
+
 export function ReferralPayouts({
-  summary,
-  chart,
-  rewards,
-  timeline,
-  audit,
+  history,
   onTabChange,
 }: ReferralPayoutsProps) {
   const { register, control, setValue } = useForm<PayoutsFilters>({
@@ -60,10 +64,6 @@ export function ReferralPayouts({
   const filters = useWatch({ control }) as PayoutsFilters;
   const referrerfilters = useWatch({ control }) as ReferrersFilters;
   const payoutDebouncedSearch = useDebouncedValue(filters.search ?? "", 400);
-  const ReferrerDebouncedSearch = useDebouncedValue(
-    referrerfilters.search ?? "",
-    400,
-  );
   const [page, setPage] = useState(1);
   const {
     data: PayoutData,
@@ -75,18 +75,7 @@ export function ReferralPayouts({
     page,
     pageSize: 20,
   });
-  const {
-    data: ReferrersData,
-    isError: isReferrersError,
-    isPending: isReferrersPending,
-  } = useReferrers({
-    ...referrerfilters,
-    search: ReferrerDebouncedSearch,
-    page,
-    pageSize: 20,
-  });
   const rows = PayoutData?.data ?? [];
-  const history = ReferrersData?.details ?? [];
   const summaryData = PayoutData?.summary;
   const totalPages = PayoutData?.totalPages ?? 1;
   const total = PayoutData?.total ?? 0;
@@ -98,6 +87,77 @@ export function ReferralPayouts({
   const selectedReferrer = history.find(
     (person) => person.profileId === selected?.referrer.profileId,
   );
+
+  function getDateRange(startDate?: string, endDate?: string) {
+    const today = new Date();
+
+    const end = endDate ? new Date(endDate) : new Date(today);
+
+    const start = startDate ? new Date(startDate) : new Date(end);
+
+    if (!startDate) {
+      start.setDate(start.getDate() - 29);
+    }
+
+    return { start, end };
+  }
+
+  function groupPayoutsByWeek(
+    data: ReferralPayout[],
+    startDate: string,
+    endDate: string,
+  ): WeeklySummary[] {
+    const { start, end } = getDateRange(startDate, endDate);
+
+    const weeks: WeeklySummary[] = [];
+
+    let currentEnd = new Date(end);
+
+    while (currentEnd >= start) {
+      const currentStart = new Date(currentEnd);
+      currentStart.setDate(currentStart.getDate() - 6);
+
+      if (currentStart < start) {
+        currentStart.setTime(start.getTime());
+      }
+
+      const weeklyData = data.filter((item) => {
+        const date = new Date(item.createdAt);
+
+        return (
+          date >= currentStart &&
+          date < new Date(currentEnd.getTime() + 24 * 60 * 60 * 1000)
+        );
+      });
+
+      const pending = weeklyData.filter(
+        (item) => item.payoutStatus === "PENDING",
+      );
+
+      const paid = weeklyData.filter(
+        (item) => item.payoutStatus === "COMPLETED",
+      );
+
+      weeks.unshift({
+        weekStart: currentStart.toISOString().slice(0, 10),
+        weekEnd: currentEnd.toISOString().slice(0, 10),
+
+        pending: pending.reduce((sum, item) => sum + Number(item.amount), 0),
+
+        paid: paid.reduce((sum, item) => sum + Number(item.amount), 0),
+
+        pendingCount: pending.length,
+        paidCount: paid.length,
+      });
+
+      currentEnd = new Date(currentStart);
+      currentEnd.setDate(currentEnd.getDate() - 1);
+    }
+
+    return weeks;
+  }
+
+  const chart = groupPayoutsByWeek(rows, filters.dateFrom, filters.dateTo);
 
   const filtersToRender = [
     {
@@ -213,9 +273,6 @@ export function ReferralPayouts({
         <PayoutDetails
           payout={selected}
           referrer={selectedReferrer}
-          rewards={rewards}
-          timeline={timeline}
-          audit={audit}
           onBack={() => {
             setSelectedId(null);
           }}
@@ -280,9 +337,7 @@ export function ReferralPayouts({
             ))}
           </div>
           <PayoutOverviewChart
-            data={chart.filter((point) =>
-              inRange(`${point.date}T00:00:00+01:00`),
-            )}
+            data={chart.filter((point) => inRange(point.weekEnd))}
           />
           <section className="rounded-lg border border-border bg-card p-5">
             <h2 className="text-sm font-bold">Payout Records</h2>

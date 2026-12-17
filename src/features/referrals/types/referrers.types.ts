@@ -1,4 +1,3 @@
-import { ReferrersFilters } from "../schemas/referrers.filter.schema";
 import { QualifyingStatus, ReferralStatus } from "./referrals.types";
 
 export type ProfileStatus =
@@ -33,7 +32,7 @@ export interface DirectoryReferrer {
 
 export interface ReferredPerson {
   referralId: string;
-  profileid: string;
+  profileId: string;
   displayName: string;
   email: string;
   profileStatus: ProfileStatus;
@@ -47,6 +46,7 @@ export interface ReferrersDetails {
   profileId: string;
   displayName: string;
   email: string;
+  referrerCode: string;
   profileType: string;
   profileStatus: string;
   totalReferred: string;
@@ -66,7 +66,7 @@ export interface ReferrerDirectory {
     totalRewardsEarned: number;
     currency: "NGN";
   };
-  details: ReferrersDetails[];
+  data: ReferrersDetails[];
   total: number;
   page: number;
   pageSize: number;
@@ -94,8 +94,43 @@ export interface ReferrersSummary {
   rewardReferrals: number;
 }
 
-export type ReferrersParams = ReferrersFilters & {
-  page?: number;
-  pageSize?: number;
-  sort?: "newest" | "oldest";
-};
+// export type ReferrersParams = ReferrersFilters & {
+//   page?: number;
+//   pageSize?: number;
+//   sort?: "newest" | "oldest";
+//   includeReferred?: boolean;
+// };
+
+// TOP REFERRERS
+
+export interface TopReferrerResponse {
+  data: TopReferrer[];
+  message: string;
+}
+
+export interface TopReferrer {
+  profileId: string;
+  displayName: string;
+  email: string;
+  profileType: string;
+  profileStatus: string;
+  totalReferred: number;
+  qualified: number;
+  earnings: string;
+  paid: string;
+  lastActivityAt: string; // ISO 8601 date-time
+  currency: string;
+  referred: ReferredProfile[];
+}
+
+export interface ReferredProfile {
+  referralId: string;
+  profileId: string;
+  displayName: string;
+  email: string;
+  status: string;
+  profileType: string;
+  referralStatus: string;
+  qualifyingStatus: string;
+  referredAt: string; // ISO 8601 date-time
+}

@@ -71,3 +71,50 @@ export interface ReferralPerformancePoint {
   successful: number;
   rewards: number;
 }
+
+export interface ReferralStatsResponse {
+  data: ReferralStats;
+  message: string;
+}
+
+export interface ReferralStats {
+  totalReferrals: number;
+  totalReferrers: number;
+  registeredCount: number;
+  qualifiedCount: number;
+  pendingQualificationCount: number;
+  paidCount: number;
+  pendingPayoutCount: number;
+  processingPayoutCount: number;
+  failedPayoutCount: number;
+  totalRewardsGenerated: string;
+  totalEarningsDisbursed: string;
+  pendingPayoutAmount: string;
+  rewardAmount: string;
+  currency: string;
+  period: ReferralPeriod;
+  previousPeriod: {
+    totalReferrals: number;
+    totalReferralsChangePercent: number;
+  };
+  funnel: Funnel;
+  requiresAttention: {
+    failedPayouts: number;
+    processingPayouts: number;
+    qualifiedAwaitingPayout: number;
+  };
+  qualifyingRule: string;
+}
+
+export interface Funnel {
+  created: number;
+  qualified: number;
+  paid: number;
+  createdToQualifiedRate: number;
+  qualifiedToPaidRate: number;
+}
+
+export interface ReferralPeriod {
+  from: string; // ISO 8601 date-time
+  to: string; // ISO 8601 date-time
+}

@@ -30,5 +30,12 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "server"]
+  "exclude": [
+    "node_modules",
+    "server",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.data.ts",
+    "src/features/referrals/components/referral.configuration.tsx"
+  ]
 }

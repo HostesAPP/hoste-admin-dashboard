@@ -1,15 +1,6 @@
 // Presentation snapshots for the supplied earnings/configuration designs, not API contracts.
 export type EarnStatus = "PENDING" | "PAID";
 export type Sort = "Newest" | "Oldest";
-export interface ReferralEarning {
-  id: string;
-  referrerId: string;
-  referredPerson: string;
-  qualifiedAt: string;
-  amount: number;
-  status: "Paid" | "Pending";
-  paidAt: string | null;
-}
 
 export interface ReferralConfiguration {
   rewardAmount: number;
@@ -36,16 +27,47 @@ export interface EarningsData {
   configuration: ReferralConfiguration;
   canManage: boolean;
 }
-
-export interface EarningsParams {
-  period: number;
-  referrerProfileId?: string;
-  payoutStatus?: EarnStatus;
-  sort?: Sort;
-  page?: number;
-  pageSize?: number;
+export interface ReferralPerson {
+  profileId: string;
+  displayName: string;
 }
 
+export interface ReferralEarningsSummary {
+  totalEarnings: string;
+  paid: string;
+  pending: string;
+  successfulRewards: number;
+  currency: string;
+}
+
+export interface ReferralEarningsSeriesItem {
+  date: string;
+  earned: string;
+  paid: string;
+}
+
+export interface ReferralEarning {
+  referralId: string;
+  referrer: ReferralPerson;
+  referred: ReferralPerson;
+  amount: string;
+  currency: string;
+  earningStatus: "PENDING" | "PAID";
+  qualifyingEngagementId: string;
+  paidAt: string;
+  createdAt: string;
+}
+
+export interface ReferralEarningsResponse {
+  success: boolean;
+  summary: ReferralEarningsSummary;
+  series: ReferralEarningsSeriesItem[];
+  data: ReferralEarning[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
 export interface EarningsAdapter {
   cacheKey: string;
   load: () => Promise<EarningsData>;
