@@ -15,6 +15,15 @@ import {
   REFERRAL_FILTER_DEFAULTS,
   ReferralFilters,
 } from "../schemas/referral.filter.schema";
+import {
+  ReferralActivityError,
+  ReferralActivityLoading,
+  ReferrersDirectoryLoading,
+  ReferrersDirectoryError,
+  ReferralEarningsLoading,
+  ReferralEarningsError,
+  ReferralOverviewLoading,
+} from "./ReferralStates";
 import { RewardsApprovals } from "./RewardsApprovals";
 import { ReferrersDirectory } from "./ReferrersDirectory";
 import type { RewardReferrer, RewardsSnapshot } from "../types/rewards.types";
@@ -127,11 +136,13 @@ export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
     data: referrersData,
     isLoading: isReferrersLoading,
     isError: isReferrersError,
+    refetch: refetchReferrers,
   } = useReferrers({ ...referrersFilters, search: referrerDebouncedSearch });
   const {
     data: referralsData,
     isLoading: isReferralsLoading,
     isError: isReferralsError,
+    refetch: refetchReferrals,
   } = useReferrals({ ...referralsFilters, search: referralDebouncedSearch });
   const { data: directoryData, isLoading: isDirectoryLoading } =
     useReferralOverview();
@@ -157,15 +168,6 @@ export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
   );
-  // const referrals = activity.filter((row) => {
-  //   const promoter = promoters.find((item) => item.id === row.referrerId);
-  //   return (
-  //     inRange(row.date) &&
-  //     `${row.id} ${row.referredUser} ${promoter?.name} ${promoter?.code}`
-  //       .toLowerCase()
-  //       .includes(query)
-  //   );
-  // });
   const performance = chartData.filter((row) => inRange(row.date));
   const tabRows =
     tab === "Rewards & Approvals"
@@ -238,9 +240,10 @@ export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
   };
 
   if (tab === "Referral Activity") {
-    if (isReferralsLoading) return <div>Loading...</div>;
+    if (isReferralsLoading) return <ReferralActivityLoading />;
 
-    if (isReferralsError) return <div>Something went wrong.</div>;
+    if (isReferralsError)
+      return <ReferralActivityError onRetry={() => void refetchReferrals()} />;
 
     if (!referralsData) return null;
     return (
@@ -255,9 +258,12 @@ export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
   }
 
   if (tab === "Referrers") {
-    if (isReferrersLoading) return <div>Loading...</div>;
+    if (isReferrersLoading) return <ReferrersDirectoryLoading />;
 
-    if (isReferrersError) return <div>Something went wrong.</div>;
+    if (isReferrersError)
+      return (
+        <ReferrersDirectoryError onRetry={() => void refetchReferrers()} />
+      );
 
     if (!referrersData) return null;
     return (
@@ -268,9 +274,10 @@ export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
   }
 
   if (tab === "Rewards & Approvals") {
-    if (isReferralsLoading) return <div>Loading...</div>;
+    if (isReferralsLoading) return <ReferralActivityLoading />;
 
-    if (isReferralsError) return <div>Something went wrong.</div>;
+    if (isReferralsError)
+      return <ReferralActivityError onRetry={() => void refetchReferrals()} />;
 
     if (!referralsData) return null;
     return (
@@ -286,9 +293,10 @@ export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
   }
 
   if (tab === "Referral Earnings") {
-    if (isLoading) return <div>Loading...</div>;
+    if (isLoading) return <ReferralEarningsLoading />;
 
-    if (isError) return <div>Something went wrong.</div>;
+    if (isError)
+      return <ReferralEarningsError onRetry={() => void refetch()} />;
 
     if (!earningsData) return null;
 
@@ -306,6 +314,13 @@ export function ReferralsOverview({ chartData }: ReferralsOverviewProps) {
         />
       </FormProvider>
     );
+  }
+
+  if (
+    tab === "Overview" &&
+    (isDirectoryLoading || isTopReferrersLoading || isReferralsLoading)
+  ) {
+    return <ReferralOverviewLoading />;
   }
 
   return (
