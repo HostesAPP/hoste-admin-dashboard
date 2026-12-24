@@ -104,10 +104,10 @@ export function ProfilesTable({
             <Users className="w-6 h-6" />
           </div>
           <h3 className="text-sm font-semibold text-foreground">
-            No profiles found
+            No {status} profiles found
           </h3>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-            No profile entries match the current status filter or search criteria.
+            No profile entries match the current {status} status filter or search criteria.
           </p>
         </div>
       )}

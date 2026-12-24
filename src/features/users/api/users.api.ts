@@ -118,22 +118,22 @@ export function normalizeUserFromBackend(
     security: {
       emailVerified: Boolean(raw.emailVerified),
       phoneVerified: Boolean(raw.phoneVerified),
-      twoFactorEnabled: false,
+      twoFactorEnabled:
+        typeof (raw as Record<string, unknown>).twoFactorEnabled === "boolean"
+          ? ((raw as Record<string, unknown>).twoFactorEnabled as boolean)
+          : null,
       lastLogin: lastLoginAt ? formatDate(lastLoginAt) : "Never",
-      lastLoginDevice: "Web Browser",
-      lastLoginLocation: "Nigeria",
+      lastLoginDevice:
+        typeof (raw as Record<string, unknown>).lastLoginDevice === "string"
+          ? ((raw as Record<string, unknown>).lastLoginDevice as string)
+          : null,
+      lastLoginLocation:
+        typeof (raw as Record<string, unknown>).lastLoginLocation === "string"
+          ? ((raw as Record<string, unknown>).lastLoginLocation as string)
+          : null,
     },
-    permissions: [
-      { id: "perm-1", name: "Manage Bookings", granted: true },
-      { id: "perm-2", name: "Process Payouts", granted: false },
-      { id: "perm-3", name: "Review Applications", granted: categoryUpper === "STAFF" },
-    ],
-    adminActivity: {
-      profilesReviewed: 0,
-      usersManaged: 0,
-      bookingsManaged: 0,
-      reportsGenerated: 0,
-    },
+    permissions: [],
+    adminActivity: undefined,
     recentActivities: [],
   };
 }
@@ -397,45 +397,22 @@ export async function exportUsersCsv(
 
 /**
  * 4. Fetch User by ID
- * Method: GET /api/v1/users/:id
- * Access: Staff Only
- * Falls back to search if single-user endpoint is not defined on backend.
+ * Note: Backend does not yet expose GET /api/v1/users/:id.
+ * Queries GET /api/v1/users?search=<id>&take=5 and matches strictly by id/userCode.
  */
 export async function fetchUserById(id: string): Promise<User | null> {
   const cleanId = id.trim();
   if (!cleanId) return null;
 
-  try {
-    const res = await apiClient<Record<string, unknown>>(`/users/${cleanId}`, {
-      method: "GET",
-    });
+  const searchRes = await fetchUsers({ search: cleanId, take: 5 });
+  const normalizedId = cleanId.toLowerCase();
+  const match = searchRes.users.find(
+    (u) =>
+      u.id.toLowerCase() === normalizedId ||
+      u.userCode.toLowerCase() === normalizedId
+  );
 
-    console.log("[Users API] GET /api/v1/users/:id response:", res);
-    const dataObj =
-      res?.data && typeof res.data === "object" && !Array.isArray(res.data)
-        ? (res.data as Record<string, unknown>)
-        : res;
-
-    return normalizeUserFromBackend(dataObj);
-  } catch (err) {
-    console.warn(
-      `[Users API] GET /users/${cleanId} failed, falling back to query:`,
-      err
-    );
-    try {
-      const searchRes = await fetchUsers({ search: cleanId, take: 5 });
-      console.log("[Users API] Fallback search response:", searchRes);
-      const match =
-        searchRes.users.find(
-          (u) =>
-            u.id.toLowerCase() === cleanId.toLowerCase() ||
-            u.userCode.toLowerCase() === cleanId.toLowerCase()
-        ) || searchRes.users[0];
-      return match || null;
-    } catch {
-      return null;
-    }
-  }
+  return match || null;
 }
 
 /**

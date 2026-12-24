@@ -1,8 +1,3 @@
-// features/dashboard/components/DashboardActionRequiredSection.tsx
-
-"use client";
-
-import React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ActionRequiredItem } from "../dashboard.types";

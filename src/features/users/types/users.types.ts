@@ -13,10 +13,10 @@ export type UserPermissionItem = {
 export type UserSecurityInfo = {
   emailVerified: boolean;
   phoneVerified: boolean;
-  twoFactorEnabled: boolean;
+  twoFactorEnabled?: boolean | null;
   lastLogin: string;
-  lastLoginDevice: string;
-  lastLoginLocation: string;
+  lastLoginDevice?: string | null;
+  lastLoginLocation?: string | null;
 };
 
 export type UserAdminActivity = {

@@ -96,7 +96,7 @@ export function UserProfileCard({
           onClick={onOpenSuspend}
           className="border-destructive/30 text-destructive hover:bg-destructive/10 font-semibold text-xs sm:text-sm px-3.5 sm:px-4 py-2 h-9 cursor-pointer"
         >
-          {isActive ? "Suspend Admin" : "Activate Admin"}
+          {isActive ? "Suspend" : "Activate"}
         </Button>
 
         <DropdownMenu>

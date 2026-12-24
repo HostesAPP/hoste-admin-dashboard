@@ -46,12 +46,31 @@ export function useUserStats(filters: Partial<UserFilterParams> = {}) {
 }
 
 /**
- * Hook to fetch single user details by ID
+ * Hook to fetch single user details by ID.
+ * Checks cached ["users"] directory queries first (since backend lacks GET /users/:id).
  */
 export function useUserDetail(id: string) {
+  const queryClient = useQueryClient();
+
   return useQuery<User | null, Error>({
     queryKey: ["user-detail", id],
-    queryFn: () => fetchUserById(id),
+    queryFn: async () => {
+      const cleanId = id.trim().toLowerCase();
+      const cachedQueries = queryClient.getQueriesData<UsersQueryResponse>({
+        queryKey: ["users"],
+      });
+
+      for (const [, data] of cachedQueries) {
+        const hit = data?.users?.find(
+          (u) =>
+            u.id.toLowerCase() === cleanId ||
+            u.userCode.toLowerCase() === cleanId
+        );
+        if (hit) return hit;
+      }
+
+      return fetchUserById(id);
+    },
     enabled: Boolean(id && id.trim().length > 0),
   });
 }

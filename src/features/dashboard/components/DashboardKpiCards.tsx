@@ -1,8 +1,3 @@
-// features/dashboard/components/DashboardKpiCards.tsx
-
-"use client";
-
-import React from "react";
 import { DashboardKpiData } from "../dashboard.types";
 
 interface DashboardKpiCardsProps {
@@ -42,9 +37,8 @@ export function DashboardKpiCards({ kpis, isLoading = false }: DashboardKpiCards
 
   return (
     <div
-      className={`grid grid-cols-1 sm:grid-cols-2 ${
-        items.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
-      } gap-4`}
+      className={`grid grid-cols-1 sm:grid-cols-2 ${items.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"
+        } gap-4`}
     >
       {items.map((item) => (
         <a
@@ -63,11 +57,10 @@ export function DashboardKpiCards({ kpis, isLoading = false }: DashboardKpiCards
               </span>
 
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border ${
-                  item.changePositive
+                className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold border ${item.changePositive
                     ? "bg-secondary/10 text-secondary border-secondary/20"
                     : "bg-destructive/10 text-destructive border-destructive/20"
-                }`}
+                  }`}
               >
                 {item.changeText}
               </span>
