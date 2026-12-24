@@ -80,6 +80,11 @@ export type Profile = {
   memberSince?: string;
   services?: string[];
   skills?: string[];
+  languages?: string[];
+  gender?: string;
+  category?: string;
+  ratePerDay?: number;
+  yearsOfExperience?: number;
   experienceList?: ExperienceItem[];
   availability?: AvailabilityInfo;
   bookingHistory?: BookingHistoryItem[];

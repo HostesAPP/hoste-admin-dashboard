@@ -11,6 +11,9 @@ import {
   Download,
   User,
   Send,
+  ExternalLink,
+  FileWarning,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -29,6 +32,7 @@ import {
   useSuspendProfile,
   useRestoreProfile,
   useDeactivateProfile,
+  usePrivateDocumentLink,
 } from "../hooks/use-profiles";
 import { ProfileActionModal } from "./ProfileActionModal";
 import Image from "next/image";
@@ -61,30 +65,41 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
   const [photoMatchChecked, setPhotoMatchChecked] = useState<boolean>(false);
   const [isFinalized, setIsFinalized] = useState<boolean>(false);
 
-  // Admin notes state
+  // Admin notes state (session-local)
   const [newNote, setNewNote] = useState("");
-  const [adminNotes, setAdminNotes] = useState<string[]>([
-    "Admin: Photo comparison looks good. Waiting on secondary reference",
-    `User: ${profile?.displayName || "Staff"} uploaded updated ID.`,
-  ]);
+  const [adminNotes, setAdminNotes] = useState<string[]>([]);
 
-  // Activity trail state
-  const [activityTrail, setActivityTrail] = useState([
-    {
-      id: "act-1",
-      date: "Aug 19, 2026",
-      user: profile?.displayName || "Staff",
-      action: "Uploaded Government ID",
-      note: "ID Updated",
-    },
-    {
-      id: "act-2",
-      date: "Aug 18, 2026",
-      user: "John Admin (Admin)",
-      action: "Review Initialed",
-      note: "Checked application basic info.",
-    },
-  ]);
+  // Activity trail state (session-local)
+  const [activityTrail, setActivityTrail] = useState<
+    Array<{ id: string; date: string; user: string; action: string; note: string }>
+  >([]);
+
+  // Resolve private ID file URL if uploaded
+  const rawDocs = profile?.documents || [];
+  const fileDoc = rawDocs.find((d) => d.kind === "FILE");
+  const textDoc = rawDocs.find((d) => d.kind === "TEXT");
+
+  const activation = (profile?.activationData as Record<string, unknown>) || {};
+  const rawFileValue =
+    fileDoc?.value ??
+    (typeof activation.idDocumentUrl === "string"
+      ? activation.idDocumentUrl
+      : typeof activation.representativeIdDocumentUrl === "string"
+      ? activation.representativeIdDocumentUrl
+      : null);
+
+  const isFileUploaded =
+    Boolean(rawFileValue) &&
+    rawFileValue !== "PENDING_UPLOAD" &&
+    (rawFileValue!.startsWith("http://") || rawFileValue!.startsWith("https://"));
+
+  const {
+    data: signedDocData,
+    isLoading: isSignedDocLoading,
+    isError: isSignedDocError,
+  } = usePrivateDocumentLink(isFileUploaded ? rawFileValue : null);
+
+  const signedDocumentUrl = signedDocData?.data?.url;
 
   // Action Modal State
   const [modalState, setModalState] = useState<{
@@ -151,7 +166,11 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
   };
 
   const handleDownload = () => {
-    toast.success("Downloading document inspection bundle...");
+    if (!signedDocumentUrl) {
+      toast.info("No uploaded document file available to download.");
+      return;
+    }
+    window.open(signedDocumentUrl, "_blank", "noopener,noreferrer");
   };
 
   const handleFinalizeVerification = () => {
@@ -252,11 +271,16 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
     }
   };
 
-  const activation = (profile.activationData as Record<string, unknown>) || {};
-  const idType = String(activation.idType || "NIN");
-  const idNumber = String(activation.idNumber || activation.nin || "—");
+  const idType = textDoc?.label || String(activation.idType || "NIN");
+  const idNumber =
+    textDoc?.value ||
+    String(activation.idNumber || activation.nin || activation.cacNumber || "—");
   const nameOnId = String(activation.nameOnId || profile.displayName);
-  const expiryDate = String(activation.expiryDate || "—");
+  const locationText =
+    profile.subLocation ||
+    [profile.city, profile.state, profile.country].filter(Boolean).join(", ") ||
+    "—";
+  const isVerificationPending = profile.verificationStatus === "Pending";
 
   return (
     <div className="p-8 space-y-6 mx-auto">
@@ -286,7 +310,7 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
               Role: {profile.categoryRole || "Professional Hosté"}
             </div>
             <div className="text-xs text-muted-foreground flex items-center gap-2">
-              <span>Location: {profile.city}, {profile.country}</span>
+              <span>Location: {locationText}</span>
               <span>•</span>
               <span>
                 Status:{" "}
@@ -297,15 +321,26 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
                       : profile.status === "Active"
                       ? "text-secondary font-semibold"
                       : profile.status === "Suspended"
-                      ? "text-amber-600 font-semibold"
+                      ? "text-warning font-semibold"
                       : "text-destructive font-semibold"
                   }
                 >
-                  {profile.status === "Pending"
-                    ? "Pending Approval"
-                    : profile.status === "Active"
-                    ? "Approved"
-                    : profile.status}
+                  {profile.status}
+                </span>
+              </span>
+              <span>•</span>
+              <span>
+                Verification:{" "}
+                <span
+                  className={
+                    profile.verificationStatus === "Active"
+                      ? "text-secondary font-semibold"
+                      : profile.verificationStatus === "Rejected"
+                      ? "text-destructive font-semibold"
+                      : "text-primary font-semibold"
+                  }
+                >
+                  {profile.verificationStatus}
                 </span>
               </span>
             </div>
@@ -317,43 +352,55 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
               <span className="text-xs font-medium text-muted-foreground bg-muted/60 px-3 py-1.5 rounded-lg border border-border/60">
                 View Only
               </span>
-            ) : profile.status === "Pending" ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleOpenActionModal("reject")}
-                  className="h-9 px-5 text-xs font-semibold rounded-lg border-destructive/40 text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                >
-                  Reject
-                </Button>
-
-                <Button
-                  type="button"
-                  onClick={() => handleOpenActionModal("approve")}
-                  className="h-9 px-5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs cursor-pointer"
-                >
-                  Approve Profile
-                </Button>
-              </>
-            ) : profile.status === "Suspended" ||
-              profile.status === "Deleted" ||
-              profile.status === "Rejected" ? (
-              <Button
-                type="button"
-                onClick={() => handleOpenActionModal("restore")}
-                className="h-9 px-5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs cursor-pointer"
-              >
-                Restore Account
-              </Button>
             ) : (
-              <Button
-                type="button"
-                onClick={() => handleOpenActionModal("suspend")}
-                className="h-9 px-5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs cursor-pointer"
-              >
-                Suspend Account
-              </Button>
+              <>
+                {(profile.status === "Pending" || isVerificationPending) && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => handleOpenActionModal("reject")}
+                      className="h-9 px-5 text-xs font-semibold rounded-lg border-destructive/40 text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                    >
+                      Reject
+                    </Button>
+
+                    <Button
+                      type="button"
+                      onClick={() => handleOpenActionModal("approve")}
+                      className="h-9 px-5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs cursor-pointer"
+                    >
+                      Approve Profile
+                    </Button>
+                  </>
+                )}
+
+                {profile.status === "Suspended" ||
+                profile.status === "Deleted" ||
+                profile.status === "Rejected" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => handleOpenActionModal("restore")}
+                    className="h-9 px-5 text-xs font-semibold rounded-lg border-border/80 text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    Restore Account
+                  </Button>
+                ) : profile.status === "Active" ? (
+                  <Button
+                    type="button"
+                    variant={isVerificationPending ? "outline" : "default"}
+                    onClick={() => handleOpenActionModal("suspend")}
+                    className={
+                      isVerificationPending
+                        ? "h-9 px-5 text-xs font-semibold rounded-lg border-border/80 text-foreground hover:bg-muted transition-colors cursor-pointer"
+                        : "h-9 px-5 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-xs cursor-pointer"
+                    }
+                  >
+                    Suspend Account
+                  </Button>
+                ) : null}
+              </>
             )}
           </div>
         </div>
@@ -425,7 +472,7 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
                   : "text-muted-foreground hover:text-foreground"
                 }`}
             >
-              Training Certificates (2)
+              Training Certificates (0)
             </button>
             <button
               type="button"
@@ -482,85 +529,60 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
 
           {/* Document Preview Canvas */}
           <div className="bg-muted/30 border border-border/60 rounded-xl p-6 flex items-center justify-center min-h-65 overflow-hidden">
-            <div
-              style={{
-                transform: `scale(${zoomLevel / 100}) rotate(${rotation}deg)`,
-                transition: "transform 0.2s ease-in-out",
-              }}
-              className="w-full max-w-lg bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-6 relative shadow-xs"
-            >
-              {/* Green Header Banner */}
-              <div className="flex items-start justify-between gap-4 border-b border-emerald-500/20 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-4 h-8 bg-secondary rounded-xs flex flex-col justify-between py-1">
-                    <span className="w-full h-1 bg-white" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-foreground tracking-tight">
-                      National Identity Number
-                    </h4>
-                    <p className="text-[10px] text-muted-foreground">
-                      Federal Republic of Nigeria
-                    </p>
-                  </div>
+            {isFileUploaded ? (
+              isSignedDocLoading ? (
+                <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground py-12">
+                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                  <span>Generating secure document preview link...</span>
                 </div>
-
-                <span
-                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${isFinalized
-                      ? "bg-secondary/15 text-secondary border-secondary/30"
-                      : "bg-yellow/15 text-yellow-foreground border-yellow/30"
-                    }`}
-                >
-                  {isFinalized ? "Identity: Verified" : "Identity: Unverified"}
-                </span>
-              </div>
-
-              {/* ID Body */}
-              <div className="flex items-center justify-between gap-6 py-5">
-                <div className="space-y-2 text-xs">
-                  <div className="w-8 h-6 bg-muted-foreground/30 rounded-xs border border-border" />
-                  <div>
-                    <span className="text-[10px] text-muted-foreground uppercase block">
-                      ID Type
-                    </span>
-                    <span className="font-bold text-foreground">{idType}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-muted-foreground uppercase block">
-                      ID Number
-                    </span>
-                    <span className="font-bold text-foreground">{idNumber}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-muted-foreground uppercase block">
-                      Name on ID
-                    </span>
-                    <span className="font-semibold text-foreground">
-                      {nameOnId}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-muted-foreground uppercase block">
-                      Expiry Date
-                    </span>
-                    <span className="text-muted-foreground">{expiryDate}</span>
-                  </div>
+              ) : isSignedDocError || !signedDocumentUrl ? (
+                <div className="flex flex-col items-center gap-2 text-xs text-destructive py-12 text-center">
+                  <FileWarning className="w-7 h-7" />
+                  <span>Could not load private document link.</span>
                 </div>
-
-                {/* ID Photo Silhouette */}
-                <div className="w-24 h-28 bg-muted/60 border border-border/80 rounded-lg flex items-center justify-center shrink-0">
-                  <User className="w-14 h-14 text-muted-foreground/50" />
+              ) : (
+                <div className="w-full flex flex-col items-center gap-3">
+                  <div
+                    style={{
+                      transform: `scale(${zoomLevel / 100}) rotate(${rotation}deg)`,
+                      transition: "transform 0.2s ease-in-out",
+                    }}
+                    className="max-w-full max-h-80 overflow-hidden rounded-lg border border-border"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={signedDocumentUrl}
+                      alt={fileDoc?.label || "KYC Document"}
+                      className="max-h-72 object-contain"
+                    />
+                  </div>
+                  <a
+                    href={signedDocumentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                  >
+                    <span>Open Original Document</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
                 </div>
+              )
+            ) : (
+              <div className="flex flex-col items-center justify-center text-center py-10 px-4 space-y-2.5 max-w-sm">
+                <div className="w-11 h-11 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-warning">
+                  <FileWarning className="w-5 h-5" />
+                </div>
+                <h4 className="text-xs font-bold text-foreground">
+                  Document / ID Not Uploaded
+                </h4>
+                <p className="text-xs text-warning leading-relaxed">
+                  The applicant has not uploaded their {fileDoc?.label || "ID document"} yet.
+                </p>
               </div>
-
-              {/* Bottom MRZ code */}
-              <div className="pt-2 border-t border-emerald-500/20 text-[11px] font-mono tracking-widest text-muted-foreground">
-                {idType} {idNumber} &lt;&lt;&lt;&lt;&lt;&lt;
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Document Metadata + Face Match Comparison */}
+          {/* Document Metadata */}
           <div className="grid grid-cols-2 gap-6 pt-2">
             {/* Left: Metadata */}
             <div className="space-y-3 text-xs">
@@ -570,46 +592,42 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
               </div>
               <div>
                 <span className="text-muted-foreground block text-[11px]">ID Number</span>
-                <span className="text-foreground">{idNumber}</span>
+                <span className="text-foreground font-mono">{idNumber}</span>
               </div>
               <div>
-                <span className="text-muted-foreground block text-[11px]">Name on ID</span>
-                <span className="font-bold text-foreground">
-                  {nameOnId}
+                <span className="text-muted-foreground block text-[11px]">Name on Profile</span>
+                <span className="font-bold text-foreground">{nameOnId}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground block text-[11px]">ID File Status</span>
+                <span className="text-muted-foreground">
+                  {isFileUploaded
+                    ? "Uploaded (Private Link Ready)"
+                    : "Pending Upload"}
                 </span>
-              </div>
-              <div>
-                <span className="text-muted-foreground block text-[11px]">Expiry Date</span>
-                <span className="text-muted-foreground">{expiryDate}</span>
               </div>
             </div>
 
-            {/* Right: Face Match Box */}
+            {/* Right: Profile Avatar Reference */}
             <div className="bg-muted/30 border border-border/60 rounded-xl p-5 flex flex-col items-center justify-center gap-3">
-              <div className="flex items-center justify-center gap-3">
-                {/* Photo 1 (from ID) */}
-                <div className="w-12 h-12 rounded-full bg-muted/80 border border-border/80 flex items-center justify-center text-muted-foreground">
+              <div className="w-14 h-14 rounded-full bg-muted/80 border-2 border-primary ring-2 ring-primary/20 flex items-center justify-center text-muted-foreground overflow-hidden">
+                {profile.avatarUrl ? (
+                  <Image
+                    src={profile.avatarUrl}
+                    alt={profile.displayName}
+                    width={56}
+                    height={56}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
                   <User className="w-6 h-6" />
-                </div>
-
-                {/* Photo 2 (Profile Selfie) with primary ring */}
-                <div className="w-12 h-12 rounded-full bg-muted/80 border-2 border-primary ring-2 ring-primary/20 flex items-center justify-center text-muted-foreground overflow-hidden">
-                  {profile.avatarUrl ? (
-                    <Image
-                      src={profile.avatarUrl}
-                      alt={profile.displayName}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <User className="w-6 h-6" />
-                  )}
-                </div>
+                )}
               </div>
-
-              <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-secondary inline-block" />
-                <span>88% Match</span>
-              </div>
+              <span className="text-xs font-medium text-muted-foreground text-center">
+                {profile.avatarUrl
+                  ? "Profile Avatar"
+                  : "No profile avatar uploaded"}
+              </span>
             </div>
           </div>
         </div>
@@ -667,7 +685,7 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
               </div>
 
               {/* BACKGROUND CHECK */}
-              <div className="space-y-4 border-l border-border/40 pl-6">
+              <div className="space-y-4 border-l border-border/40 pl-4">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-foreground">
                   BACKGROUND CHECK
                 </h3>
@@ -692,7 +710,7 @@ export function ProfileDocumentsView({ profileId }: ProfileDocumentsViewProps) {
                     type="button"
                     variant="outline"
                     onClick={() => toast.info("Reference check note added.")}
-                    className="w-full h-8 text-xs font-semibold rounded-lg border-border/80 text-foreground hover:bg-muted transition-colors cursor-pointer"
+                    className="h-8 text-xs font-semibold rounded-lg border-border/80 text-foreground hover:bg-muted transition-colors cursor-pointer overflow-hidden w-full"
                   >
                     Add External Reference Check Note
                   </Button>

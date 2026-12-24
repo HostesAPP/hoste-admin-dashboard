@@ -10,9 +10,9 @@ export function ProfileAvailabilityCard({
   profile,
 }: ProfileAvailabilityCardProps) {
   const availability = profile.availability || {
-    status: "Available",
-    days: "Monday – Saturday",
-    hours: "8:00 AM – 8:00 PM",
+    status: profile.status === "Active" ? "Available" : "Unavailable",
+    days: "Not specified",
+    hours: "Not specified",
   };
 
   return (
@@ -22,21 +22,21 @@ export function ProfileAvailabilityCard({
       </h3>
 
       <div className="space-y-2.5 text-xs">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-muted-foreground">Availability Status</span>
           <span className="font-semibold text-secondary">
             {availability.status}
           </span>
         </div>
 
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Available Days</span>
-          <span className="text-foreground">{availability.days}</span>
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-muted-foreground shrink-0">Available Days</span>
+          <span className="text-foreground text-right">{availability.days}</span>
         </div>
 
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className="text-muted-foreground">Working Hours</span>
-          <span className="text-foreground">{availability.hours}</span>
+          <span className="text-foreground text-right">{availability.hours}</span>
         </div>
       </div>
     </div>
