@@ -1,5 +1,3 @@
-"use client";
-
 import type { Profile } from "../types/profiles.types";
 
 interface ProfileAboutCardProps {
@@ -13,7 +11,8 @@ export function ProfileAboutCard({ profile }: ProfileAboutCardProps) {
 
       <p className="text-xs text-muted-foreground leading-relaxed">
         {profile.aboutText ||
-          `“Professional event host with experience in weddings, corporate events and private functions. Passionate about creating welcoming and memorable experiences for guests.”`}
+          profile.description ||
+          "No bio or description provided yet."}
       </p>
     </div>
   );

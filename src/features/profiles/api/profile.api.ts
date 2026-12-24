@@ -77,8 +77,62 @@ export function normalizeProfileFromBackend(raw: Record<string, unknown>): Profi
 
   const createdDate = raw.createdAt ? new Date(String(raw.createdAt)) : new Date();
   const memberSince = !isNaN(createdDate.getTime())
-    ? createdDate.toLocaleDateString("en-US", { month: "short", year: "numeric" })
+    ? createdDate.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
     : "Recent";
+
+  const city = (raw.city as string) || (attrs.city as string) || "";
+  const state = (raw.state as string) || (attrs.state as string) || "";
+  const country = (raw.country as string) || (attrs.country as string) || "";
+  const address = (raw.address as string) || (attrs.address as string) || "";
+
+  const locationParts = [city, state, country].filter(Boolean);
+  const subLocation =
+    (raw.subLocation as string) ||
+    (attrs.subLocation as string) ||
+    (locationParts.length > 0 ? locationParts.join(", ") : "Location not specified");
+
+  const rawDocuments = Array.isArray(raw.documents)
+    ? (raw.documents as KycDocumentItem[])
+    : undefined;
+
+  const uploadedFilesCount = rawDocuments
+    ? rawDocuments.filter(
+        (d) =>
+          d.kind === "FILE" &&
+          Boolean(d.value) &&
+          d.value !== "PENDING_UPLOAD"
+      ).length
+    : 0;
+
+  // Format availability from attributes.availability (e.g. ["Monday", ...]) or raw.availability
+  let availability: import("../types/profiles.types").AvailabilityInfo;
+  if (
+    raw.availability &&
+    typeof raw.availability === "object" &&
+    !Array.isArray(raw.availability)
+  ) {
+    availability = raw.availability as import("../types/profiles.types").AvailabilityInfo;
+  } else if (Array.isArray(attrs.availability) && attrs.availability.length > 0) {
+    const daysList = attrs.availability.map((d) => String(d));
+    availability = {
+      status: normalizedStatus === "Active" ? "Available" : "Unavailable",
+      days: daysList.join(", "),
+      hours:
+        typeof attrs.workingHours === "string" && attrs.workingHours
+          ? attrs.workingHours
+          : "Not specified",
+    };
+  } else {
+    availability = {
+      status: normalizedStatus === "Active" ? "Available" : "Unavailable",
+      days: "Not specified",
+      hours: "Not specified",
+    };
+  }
 
   return {
     id,
@@ -91,51 +145,111 @@ export function normalizeProfileFromBackend(raw: Record<string, unknown>): Profi
       (attrs.role as string) ||
       (attrs.category as string) ||
       (normalizedType === "HOST" ? "Professional Hosté" : normalizedType),
-    profession: (raw.profession as string) || (attrs.profession as string) || "",
-    subLocation:
-      (raw.subLocation as string) ||
-      (attrs.subLocation as string) ||
-      (raw.city ? `${raw.city}, ${raw.country || "Nigeria"}` : "Lagos, Nigeria"),
+    profession:
+      (raw.profession as string) ||
+      (attrs.profession as string) ||
+      (attrs.role as string) ||
+      "",
+    subLocation,
     attributes: attrs,
     attributesVersion: Number(raw.attributesVersion || 1),
     activationData: activation,
     displayName,
-    description: (raw.description as string) || (attrs.bio as string) || (attrs.description as string) || "",
-    aboutText: (raw.aboutText as string) || (attrs.about as string) || (attrs.bio as string) || "",
-    phone: (raw.phone as string) || (raw.phoneNumber as string) || (attrs.phone as string) || "",
+    description:
+      (raw.description as string) ||
+      (attrs.bio as string) ||
+      (attrs.description as string) ||
+      "",
+    aboutText:
+      (raw.aboutText as string) ||
+      (raw.description as string) ||
+      (attrs.about as string) ||
+      (attrs.bio as string) ||
+      "",
+    phone:
+      (raw.phone as string) ||
+      (raw.phoneNumber as string) ||
+      (attrs.phone as string) ||
+      "",
     email: (raw.email as string) || "",
-    country: (raw.country as string) || (attrs.country as string) || "Nigeria",
-    state: (raw.state as string) || (attrs.state as string) || "Lagos",
-    city: (raw.city as string) || (attrs.city as string) || "Lagos",
-    address: (raw.address as string) || (attrs.address as string) || "",
+    country,
+    state,
+    city,
+    address,
     verificationStatus: normalizedVerification,
     status: normalizedStatus,
     suspendedUntil: (raw.suspendedUntil as string) || null,
-    completedBookingsCount: Number(raw.completedBookingsCount || attrs.completedBookings || 0),
-    rating: Number(raw.rating || attrs.rating || 5.0),
-    reviewsCount: Number(raw.reviewsCount || attrs.reviewsCount || 0),
-    recentReviewText: (raw.recentReviewText as string) || (attrs.recentReview as string) || "",
-    avatarBgColor: (raw.avatarBgColor as string) || (attrs.avatarBgColor as string) || "#EF5A22",
+    completedBookingsCount:
+      typeof raw.completedBookingsCount === "number"
+        ? raw.completedBookingsCount
+        : typeof attrs.completedBookings === "number"
+        ? attrs.completedBookings
+        : 0,
+    rating:
+      typeof raw.rating === "number"
+        ? raw.rating
+        : typeof attrs.rating === "number"
+        ? attrs.rating
+        : undefined,
+    reviewsCount:
+      typeof raw.reviewsCount === "number"
+        ? raw.reviewsCount
+        : typeof attrs.reviewsCount === "number"
+        ? attrs.reviewsCount
+        : 0,
+    recentReviewText:
+      (raw.recentReviewText as string) || (attrs.recentReview as string) || "",
+    avatarBgColor:
+      (raw.avatarBgColor as string) || (attrs.avatarBgColor as string) || "#EF5A22",
     avatarInitial: displayName.charAt(0).toUpperCase() || "H",
-    avatarUrl: (raw.avatarUrl as string) || (attrs.avatarUrl as string) || undefined,
+    avatarUrl:
+      (raw.avatarUrl as string) || (attrs.avatarUrl as string) || undefined,
     memberSince,
-    services: (raw.services as string[]) || (attrs.services as string[]) || ["Event Hosting", "VIP Hospitality"],
-    skills: (raw.skills as string[]) || (attrs.skills as string[]) || ["Communication", "Guest Coordination"],
-    experienceList: (raw.experienceList as import("../types/profiles.types").ExperienceItem[]) || [],
-    availability: (raw.availability as import("../types/profiles.types").AvailabilityInfo) || {
-      status: "Available",
-      days: "Mon - Sat",
-      hours: "9:00 AM - 10:00 PM",
-    },
-    bookingHistory: (raw.bookingHistory as import("../types/profiles.types").BookingHistoryItem[]) || [],
-    verificationSummary: (raw.verificationSummary as import("../types/profiles.types").VerificationSummaryInfo) || {
-      identityStatus: normalizedVerification === "Active" ? "Verified" : "Pending",
-      certificatesCount: 2,
-      backgroundStatus: normalizedVerification === "Active" ? "Verified" : "Pending",
-    },
-    documents: Array.isArray(raw.documents)
-      ? (raw.documents as KycDocumentItem[])
+    services: Array.isArray(raw.services)
+      ? (raw.services as string[])
+      : Array.isArray(attrs.services)
+      ? (attrs.services as string[])
+      : [],
+    skills: Array.isArray(raw.skills)
+      ? (raw.skills as string[])
+      : Array.isArray(attrs.skills)
+      ? (attrs.skills as string[])
+      : [],
+    languages: Array.isArray(attrs.languages)
+      ? (attrs.languages as string[])
       : undefined,
+    gender: typeof attrs.gender === "string" ? attrs.gender : undefined,
+    category: typeof attrs.category === "string" ? attrs.category : undefined,
+    ratePerDay:
+      typeof attrs.ratePerDay === "number" ? attrs.ratePerDay : undefined,
+    yearsOfExperience:
+      typeof attrs.yearsOfExperience === "number"
+        ? attrs.yearsOfExperience
+        : undefined,
+    experienceList: Array.isArray(raw.experienceList)
+      ? (raw.experienceList as import("../types/profiles.types").ExperienceItem[])
+      : [],
+    availability,
+    bookingHistory: Array.isArray(raw.bookingHistory)
+      ? (raw.bookingHistory as import("../types/profiles.types").BookingHistoryItem[])
+      : [],
+    verificationSummary:
+      (raw.verificationSummary as import("../types/profiles.types").VerificationSummaryInfo) || {
+        identityStatus:
+          normalizedVerification === "Active"
+            ? "Verified"
+            : normalizedVerification === "Rejected"
+            ? "Rejected"
+            : "Pending",
+        certificatesCount: uploadedFilesCount,
+        backgroundStatus:
+          normalizedVerification === "Active"
+            ? "Verified"
+            : normalizedVerification === "Rejected"
+            ? "Rejected"
+            : "Pending",
+      },
+    documents: rawDocuments,
     createdAt: String(raw.createdAt || new Date().toISOString()),
     updatedAt: String(raw.updatedAt || new Date().toISOString()),
   };
@@ -296,6 +410,8 @@ export async function fetchAdminProfileDetail(id: string): Promise<Profile> {
     response?.data && typeof response.data === "object" && !Array.isArray(response.data)
       ? (response.data as Record<string, unknown>)
       : (response as Record<string, unknown>);
+
+      console.log(profileData)
 
   return normalizeProfileFromBackend(profileData);
 }
