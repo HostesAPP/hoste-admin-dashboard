@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, X } from "lucide-react";
 import type { User } from "../types/users.types";
 
 interface UserPermissionsCardProps {
@@ -8,23 +8,11 @@ interface UserPermissionsCardProps {
   onManagePermissions?: () => void;
 }
 
-const defaultAdminPermissions = [
-  { id: "1", name: "Manage Profiles", granted: true },
-  { id: "2", name: "Manage Users", granted: true },
-  { id: "3", name: "Manage Bookings", granted: true },
-  { id: "4", name: "Manage Payments", granted: true },
-  { id: "5", name: "Manage Groups", granted: true },
-  { id: "6", name: "Manage Reports", granted: true },
-  { id: "7", name: "Manage Notifications", granted: true },
-  { id: "8", name: "Manage Support Tickets", granted: true },
-  { id: "9", name: "Manage Settings", granted: true },
-];
-
 export function UserPermissionsCard({
   user,
   onManagePermissions,
 }: UserPermissionsCardProps) {
-  const permissions = user.permissions || defaultAdminPermissions;
+  const permissions = user.permissions || [];
   const roleTitle = user.roleSubtitle || user.type;
 
   return (
@@ -39,33 +27,42 @@ export function UserPermissionsCard({
         </div>
 
         {/* Permissions list */}
-        <div className="space-y-2 text-xs pt-2.5">
-          {permissions.map((perm) => (
-            <div
-              key={perm.id}
-              className="flex items-center justify-between text-foreground"
-            >
-              <div className="flex items-center gap-2">
-                <Check className="w-3.5 h-3.5 text-foreground stroke-[2.5]" />
+        {permissions.length === 0 ? (
+          <p className="text-xs text-muted-foreground py-6 text-center">
+            No detailed permissions returned for this user.
+          </p>
+        ) : (
+          <div className="space-y-2 text-xs pt-2.5">
+            {permissions.map((perm) => (
+              <div
+                key={perm.id}
+                className="flex items-center justify-between text-foreground"
+              >
                 <span className="font-normal text-xs">{perm.name}</span>
+                {perm.granted ? (
+                  <Check className="w-3.5 h-3.5 text-success stroke-[2.5]" />
+                ) : (
+                  <X className="w-3.5 h-3.5 text-muted-foreground stroke-[2.5]" />
+                )}
               </div>
-              <Check className="w-3.5 h-3.5 text-foreground stroke-[2.5]" />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Bottom link */}
-      <div className="pt-3 border-t border-border/50 mt-3 text-right">
-        <button
-          type="button"
-          onClick={onManagePermissions}
-          className="text-xs font-semibold text-foreground hover:text-primary transition-colors cursor-pointer inline-flex items-center gap-1"
-        >
-          <span>View / Manage Permissions</span>
-          <span>→</span>
-        </button>
-      </div>
+      {onManagePermissions && (
+        <div className="pt-3 border-t border-border/50 mt-3 text-right">
+          <button
+            type="button"
+            onClick={onManagePermissions}
+            className="text-xs font-semibold text-foreground hover:text-primary transition-colors cursor-pointer inline-flex items-center gap-1"
+          >
+            <span>View / Manage Permissions</span>
+            <span>→</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

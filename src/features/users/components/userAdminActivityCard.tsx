@@ -7,12 +7,9 @@ interface UserAdminActivityCardProps {
 }
 
 export function UserAdminActivityCard({ user }: UserAdminActivityCardProps) {
-  const activity = user.adminActivity || {
-    profilesReviewed: 248,
-    usersManaged: 96,
-    bookingsManaged: 184,
-    reportsGenerated: 27,
-  };
+  const activity = user.adminActivity;
+  const formatCount = (val?: number) =>
+    typeof val === "number" ? val.toLocaleString() : "—";
 
   return (
     <div className="bg-card rounded-xl border border-border/80 p-5 shadow-xs flex flex-col justify-between h-full">
@@ -25,28 +22,28 @@ export function UserAdminActivityCard({ user }: UserAdminActivityCardProps) {
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Profiles Reviewed</span>
             <span className="text-base sm:text-lg font-bold text-foreground">
-              {activity.profilesReviewed.toLocaleString()}
+              {formatCount(activity?.profilesReviewed)}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Users Managed</span>
             <span className="text-base sm:text-lg font-bold text-foreground">
-              {activity.usersManaged.toLocaleString()}
+              {formatCount(activity?.usersManaged)}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Bookings Managed</span>
             <span className="text-base sm:text-lg font-bold text-foreground">
-              {activity.bookingsManaged.toLocaleString()}
+              {formatCount(activity?.bookingsManaged)}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Reports Generated</span>
             <span className="text-base sm:text-lg font-bold text-foreground">
-              {activity.reportsGenerated.toLocaleString()}
+              {formatCount(activity?.reportsGenerated)}
             </span>
           </div>
         </div>

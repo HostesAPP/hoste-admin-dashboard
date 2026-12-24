@@ -1,8 +1,6 @@
-// features/dashboard/components/DashboardHeader.tsx
-
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { Calendar, ChevronDown } from "lucide-react";
 import {
   DropdownMenu,

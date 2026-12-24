@@ -13,13 +13,20 @@ export function UserSecurityCard({
   onViewLoginActivity,
 }: UserSecurityCardProps) {
   const security = user.security || {
-    emailVerified: user.emailVerified ?? true,
-    phoneVerified: user.phoneVerified ?? true,
-    twoFactorEnabled: true,
-    lastLogin: user.lastActive || "Today • 10:42 AM",
-    lastLoginDevice: "Chrome • Windows",
-    lastLoginLocation: "Lagos, Nigeria",
+    emailVerified: Boolean(user.emailVerified),
+    phoneVerified: Boolean(user.phoneVerified),
+    twoFactorEnabled: null,
+    lastLogin: user.lastActive || "Never",
+    lastLoginDevice: null,
+    lastLoginLocation: null,
   };
+
+  const twoFactorLabel =
+    security.twoFactorEnabled === true
+      ? "Enabled"
+      : security.twoFactorEnabled === false
+      ? "Disabled"
+      : "—";
 
   return (
     <div className="bg-card rounded-xl border border-border/80 p-5 shadow-xs flex flex-col justify-between h-full">
@@ -59,44 +66,46 @@ export function UserSecurityCard({
                 security.twoFactorEnabled ? "text-success" : "text-muted-foreground"
               )}
             >
-              {security.twoFactorEnabled ? "Enabled" : "Disabled"}
+              {twoFactorLabel}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Last Login</span>
             <span className="font-semibold text-foreground">
-              {security.lastLogin}
+              {security.lastLogin || "—"}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Last Login Device</span>
             <span className="font-semibold text-foreground">
-              {security.lastLoginDevice}
+              {security.lastLoginDevice || "—"}
             </span>
           </div>
 
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">Last Login Location</span>
             <span className="font-semibold text-foreground">
-              {security.lastLoginLocation}
+              {security.lastLoginLocation || "—"}
             </span>
           </div>
         </div>
       </div>
 
       {/* Bottom link */}
-      <div className="pt-3 border-t border-border/50 mt-3 text-right">
-        <button
-          type="button"
-          onClick={onViewLoginActivity}
-          className="text-xs font-semibold text-foreground hover:text-primary transition-colors cursor-pointer inline-flex items-center gap-1"
-        >
-          <span>View Login Activity</span>
-          <span>→</span>
-        </button>
-      </div>
+      {onViewLoginActivity && (
+        <div className="pt-3 border-t border-border/50 mt-3 text-right">
+          <button
+            type="button"
+            onClick={onViewLoginActivity}
+            className="text-xs font-semibold text-foreground hover:text-primary transition-colors cursor-pointer inline-flex items-center gap-1"
+          >
+            <span>View Login Activity</span>
+            <span>→</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,3 @@
-// features/dashboard/api/dashboard.api.ts
-
 import { apiClient } from "@/lib/api-client";
 import { formatDate } from "@/lib/utils";
 import type {
